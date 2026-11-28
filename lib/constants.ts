@@ -28,6 +28,7 @@ export const LIMITS = {
   hours: 40,
   parking: 80,
   notice: 300,
+  memo: 300,
   messages: 40,
   consultations: 300,
   storageChars: 500_000,

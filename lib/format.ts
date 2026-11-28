@@ -65,6 +65,7 @@ export function isSameLocalDay(iso: string, now = new Date()): boolean {
 
 export function summarizeConsultations(items: Consultation[], now = new Date()) {
   return {
+    total: items.length,
     today: items.filter((item) => isSameLocalDay(item.createdAt, now)).length,
     waiting: items.filter((item) => item.status === "대기").length,
     confirmed: items.filter((item) => item.status === "예약완료").length,

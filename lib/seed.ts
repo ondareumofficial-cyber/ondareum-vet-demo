@@ -32,6 +32,7 @@ export function createSeedConsultations(now = new Date()): Consultation[] {
       status: "대기",
       source: "seed",
       awaiting: null,
+      memo: "접종 수첩 지참. 컨디션 좋으면 2차 진행.",
       messages: [
         message("seed-1-user", "user", "말티즈 콩이 종합백신 2차 접종 가능한 날 알려 주세요.", firstAt),
         message(
@@ -53,6 +54,7 @@ export function createSeedConsultations(now = new Date()): Consultation[] {
       status: "예약완료",
       source: "seed",
       awaiting: null,
+      memo: "수술 전 8시간 금식 안내 완료.",
       messages: [
         message("seed-2-user", "user", "고양이 나비 중성화 수술 전에 무엇을 준비하면 될까요?", secondAt),
         message(
@@ -74,6 +76,7 @@ export function createSeedConsultations(now = new Date()): Consultation[] {
       status: "상담중",
       source: "seed",
       awaiting: null,
+      memo: "토요일 오전 검진. 금식 여부 다시 확인.",
       messages: [
         message("seed-3-user", "user", "토이푸들 초코 건강검진을 토요일 오전에 받을 수 있을까요?", thirdAt),
         message(
@@ -95,6 +98,7 @@ export function createSeedConsultations(now = new Date()): Consultation[] {
       status: "대기",
       source: "seed",
       awaiting: "date",
+      memo: "희망일 미정. 전화로 일정 한 번 더 확인.",
       messages: [
         message("seed-4-user", "user", "골든리트리버 루이 광견병 접종하고 항체가 검사도 같이 되나요?", fourthAt),
         message(
@@ -116,6 +120,7 @@ export function createSeedConsultations(now = new Date()): Consultation[] {
       status: "예약완료",
       source: "seed",
       awaiting: null,
+      memo: "실밥 제거 재진. 상처 부위는 건조하게 유지.",
       messages: [
         message("seed-5-user", "user", "웰시코기 모찌 중성화 후 실밥 제거 재진 잡고 싶어요.", fifthAt),
         message(

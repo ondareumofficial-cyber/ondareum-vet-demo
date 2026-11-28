@@ -3,12 +3,12 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { applyUserMessage, createEmptyConsultation } from "../lib/chatbot.ts";
-import { DEFAULT_HOSPITAL } from "../lib/constants.ts";
+import { DEFAULT_HOSPITAL, LIMITS } from "../lib/constants.ts";
 import { consultationsToCsv, escapeCsvCell } from "../lib/csv.ts";
 import { extractGuardian, extractPet, extractPreferredDate } from "../lib/extract.ts";
 import { summarizeConsultations } from "../lib/format.ts";
 import { createSeedConsultations } from "../lib/seed.ts";
-import { loadConsultations, sanitizeConsultation, upsertConsultation } from "../lib/storage.ts";
+import { loadConsultations, sanitizeConsultation, updateConsultationMemo, upsertConsultation } from "../lib/storage.ts";
 import type { Consultation } from "../lib/types.ts";
 
 const NOW = new Date(2026, 10, 28, 15, 0, 0);
@@ -157,9 +157,10 @@ describe("chatbot and storage", () => {
     assert.equal(current.status, "대기");
     assert.doesNotMatch(current.messages.at(-1)?.content ?? "", /반려동물은 오전/);
 
-    current = { ...current, status: "예약완료" };
+    current = { ...current, status: "예약완료", memo: "오후 콜백" };
     current = applyUserMessage(current, "내일로 바꿀게요", DEFAULT_HOSPITAL, NOW);
     assert.equal(current.status, "예약완료");
+    assert.equal(current.memo, "오후 콜백");
     assert.equal(current.preferredDate, "2026-11-29 (일)");
 
     const custom = { ...DEFAULT_HOSPITAL, phone: "042-000-1004" };
@@ -170,6 +171,20 @@ describe("chatbot and storage", () => {
     const saved = upsertConsultation(current);
     assert.equal(saved.filter((item) => item.id === current.id).length, 1);
     assert.equal(sanitizeConsultation({ id: "bad", status: "해킹" }), null);
+
+    const memoSaved = updateConsultationMemo("seed-1", `  ${"메모".repeat(200)}  `);
+    const storedMemo = memoSaved.find((item) => item.id === "seed-1")?.memo ?? "";
+    assert.equal(storedMemo.length, LIMITS.memo);
+    assert.equal(storedMemo.startsWith("메모"), true);
+    assert.equal(loadConsultations().find((item) => item.id === "seed-1")?.memo, storedMemo);
+    const scriptMemo = sanitizeConsultation({
+      id: "chat-memo-check",
+      createdAt: NOW.toISOString(),
+      status: "상담중",
+      memo: "<script>alert(1)</script>",
+    });
+    assert.equal(scriptMemo?.memo, "<script>alert(1)</script>");
+    assert.equal(sanitizeConsultation({ id: "chat-memo-empty", createdAt: NOW.toISOString(), status: "대기" })?.memo, "");
   });
 
   it("does not render user content with HTML injection", () => {

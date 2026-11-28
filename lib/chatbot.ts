@@ -26,6 +26,7 @@ export function createEmptyConsultation(now = new Date()): Consultation {
     messages: [],
     source: "chat",
     awaiting: null,
+    memo: "",
   };
 }
 

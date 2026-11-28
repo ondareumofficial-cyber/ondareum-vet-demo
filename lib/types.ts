@@ -6,8 +6,6 @@ export type AwaitingField = "guardian" | "pet" | "date" | null;
 
 export type ConsultationSource = "seed" | "chat";
 
-export type AdminView = "dashboard" | "bookings" | "history" | "settings";
-
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -27,6 +25,7 @@ export interface Consultation {
   messages: ChatMessage[];
   source: ConsultationSource;
   awaiting: AwaitingField;
+  memo: string;
 }
 
 export interface HospitalSettings {

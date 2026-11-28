@@ -78,6 +78,7 @@ export function sanitizeConsultation(value: unknown): Consultation | null {
     messages,
     source: isSource(value.source) ? value.source : "chat",
     awaiting: isAwaiting(value.awaiting) ? value.awaiting : null,
+    memo: asOptionalText(value.memo, LIMITS.memo),
   };
 }
 
@@ -201,6 +202,11 @@ export function upsertConsultation(item: Consultation): Consultation[] {
 
 export function updateConsultationStatus(id: string, status: ConsultationStatus): Consultation[] {
   const next = loadConsultations().map((item) => (item.id === id ? { ...item, status } : item));
+  return saveConsultations(next) ?? getConsultationSnapshot();
+}
+
+export function updateConsultationMemo(id: string, memo: string): Consultation[] {
+  const next = loadConsultations().map((item) => (item.id === id ? { ...item, memo } : item));
   return saveConsultations(next) ?? getConsultationSnapshot();
 }
 

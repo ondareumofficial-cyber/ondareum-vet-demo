@@ -36,7 +36,7 @@ export function HospitalForm() {
 
   return (
     <form
-      className="max-w-2xl space-y-4 rounded-2xl border border-slate-200 bg-white p-5"
+        className="max-w-2xl space-y-4 rounded-2xl bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"
       onSubmit={(event) => {
         event.preventDefault();
         const phone = form.phone.trim();
@@ -57,7 +57,7 @@ export function HospitalForm() {
       }}
     >
       <div>
-        <h2 className="text-lg font-semibold text-slate-900">병원 정보 설정</h2>
+        <h2 className="text-lg font-semibold text-[#0F172A]">병원 정보 설정</h2>
         <p className="mt-1 text-sm text-slate-500">여기서 고친 전화번호, 진료시간, 주소는 고객 채팅 답변에 사용됩니다.</p>
       </div>
       {FIELDS.map((field) => (
@@ -69,22 +69,22 @@ export function HospitalForm() {
               maxLength={field.max}
               rows={3}
               onChange={(event) => update(field.key, event.target.value, field.max)}
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none ring-emerald-500 focus:ring-2"
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none ring-[#0D9488] focus:ring-2"
             />
           ) : (
             <input
               value={form[field.key]}
               maxLength={field.max}
               onChange={(event) => update(field.key, event.target.value, field.max)}
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none ring-emerald-500 focus:ring-2"
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none ring-[#0D9488] focus:ring-2"
             />
           )}
         </label>
       ))}
       {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-      {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+      {message ? <p className="text-sm text-[#0D9488]">{message}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+        <button type="submit" className="rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E]">
           저장
         </button>
         <button

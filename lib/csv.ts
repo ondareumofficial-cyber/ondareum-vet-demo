@@ -36,6 +36,11 @@ export function consultationsToCsv(items: Consultation[]): string {
   return `\uFEFF${lines.join("\r\n")}`;
 }
 
+export function tableToCsv(headers: string[], rows: string[][]): string {
+  const lines = [headers, ...rows].map((row) => row.map((cell) => escapeCsvCell(cell)).join(","));
+  return `\uFEFF${lines.join("\r\n")}`;
+}
+
 export function downloadCsv(filename: string, csv: string): void {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);

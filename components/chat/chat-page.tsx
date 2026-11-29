@@ -5,7 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { useChatSessionId, useClientReady, useConsultations } from "@/components/use-store";
 import { applyUserMessage, createEmptyConsultation } from "@/lib/chatbot";
 import { LIMITS, QUICK_QUESTIONS, WELCOME_MESSAGE } from "@/lib/constants";
+import { buildVetReservationPayload, shouldSubmitConsultation } from "@/lib/sheet";
+import { markConsultationSent, markSubmissionAttempt, submissionWaitMs, wasConsultationSent } from "@/lib/sheet-store";
 import { getHospitalSnapshot, upsertConsultation, writeChatSessionId } from "@/lib/storage";
+import type { Consultation } from "@/lib/types";
 
 export function ChatPage() {
   const mounted = useClientReady();
@@ -16,6 +19,10 @@ export function ChatPage() {
   const [typing, setTyping] = useState(false);
   const [hiddenId, setHiddenId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [sheetNotice, setSheetNotice] = useState("");
+  const [sheetError, setSheetError] = useState("");
+  const [sheetWait, setSheetWait] = useState(0);
+  const [sheetSending, setSheetSending] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -32,6 +39,46 @@ export function ChatPage() {
     node.scrollTop = node.scrollHeight;
   }, [record, typing]);
 
+  async function deliver(item: Consultation) {
+    if (!shouldSubmitConsultation(item) || wasConsultationSent(item.id) || sheetSending) return;
+    const wait = submissionWaitMs();
+    if (wait > 0) {
+      setSheetWait(wait);
+      setSheetError("잠시 후 다시 보낼 수 있습니다.");
+      setSheetNotice("");
+      return;
+    }
+    setSheetSending(true);
+    setSheetError("");
+    setSheetNotice("");
+    markSubmissionAttempt();
+    setSheetWait(10_000);
+    try {
+      const response = await fetch("/api/sheet", {
+        method: "POST",
+        headers: { "content-type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(buildVetReservationPayload(item)),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      const saved = payload && typeof payload === "object" && (payload as { status?: string }).status === "saved";
+      if (!response.ok || !saved) throw new Error("sheet");
+      markConsultationSent(item.id);
+      setSheetNotice("상담 접수를 시트에 전달했습니다.");
+      setSheetError("");
+    } catch {
+      setSheetNotice("");
+      setSheetError("시트에 전달하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setSheetSending(false);
+    }
+  }
+
+  useEffect(() => {
+    if (sheetWait <= 0) return;
+    const timer = window.setTimeout(() => setSheetWait((value) => Math.max(0, value - 1000)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [sheetWait]);
+
   function send(raw: string) {
     const text = raw.trim().slice(0, LIMITS.message);
     if (!text || typing || !mounted) return;
@@ -44,7 +91,8 @@ export function ChatPage() {
     setError("");
     writeChatSessionId(full.id);
     const saved = upsertConsultation(full);
-    if (!saved.some((item) => item.id === full.id)) {
+    const stored = saved.find((item) => item.id === full.id);
+    if (!stored) {
       setTyping(false);
       setHiddenId(null);
       setError("상담 내용을 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.");
@@ -57,6 +105,7 @@ export function ChatPage() {
       timerRef.current = null;
       inputRef.current?.focus();
     }, 800);
+    void deliver(stored);
   }
 
   const messages = (record?.messages ?? []).filter((message) => message.id !== hiddenId);
@@ -154,6 +203,22 @@ export function ChatPage() {
             </button>
           </form>
           {error ? <p className="mt-2 text-xs text-rose-600">{error}</p> : null}
+          {sheetNotice ? <p className="mt-2 text-xs font-medium text-emerald-700">{sheetNotice}</p> : null}
+          {sheetError ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <p className="text-xs text-rose-600">{sheetError}</p>
+              <button
+                type="button"
+                disabled={sheetSending || sheetWait > 0 || !record}
+                onClick={() => {
+                  if (record) void deliver(record);
+                }}
+                className="rounded-full border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 disabled:opacity-50"
+              >
+                {sheetWait > 0 ? `${Math.ceil(sheetWait / 1000)}초 후 다시 보내기` : "다시 보내기"}
+              </button>
+            </div>
+          ) : null}
           <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
             <p>본 화면은 병원 안내 데모입니다. 응급이면 바로 전화해 주세요.</p>
             <Link href="/admin" className="shrink-0 font-medium text-emerald-700 underline-offset-2 hover:underline">

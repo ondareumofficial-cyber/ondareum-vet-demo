@@ -128,13 +128,21 @@ function acknowledge(input: { guardian?: string; pet?: string; breed?: string; d
   return `${bits.join(", ")}.`;
 }
 
-function followUp(item: Consultation, intent: Intent): string {
+function hasPhone(item: Consultation): boolean {
+  return item.messages.some((message) => message.role === "user" && /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(message.content));
+}
+
+function followUp(item: Consultation, intent: Intent, latestText = ""): string {
+  const phoneKnown = hasPhone(item) || /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(latestText);
   if (intent === "emergency") return "";
   if (item.guardianName === EMPTY_FIELD) {
     return "상담 창구에 남겨 드리려면 보호자 성함을 알려 주세요. 예: 김서연";
   }
   if (item.petName === EMPTY_FIELD) {
     return `${item.guardianName} 보호자님, 반려동물 이름과 품종을 알려 주시면 기록에 함께 남기겠습니다. 예: 콩이, 말티즈`;
+  }
+  if (!phoneKnown) {
+    return "연락받을 휴대폰 번호를 알려 주세요. 예: 010-1234-5678";
   }
   if (item.preferredDate === EMPTY_FIELD && intent !== "location") {
     return "희망 예약일이 있으면 말씀해 주세요. 예: 12월 3일 오전, 내일, 다음 주 월요일";
@@ -190,7 +198,7 @@ export function applyUserMessage(
     status,
   };
   const profileOnly = intent === "fallback" && Boolean(guardian || pet?.name || pet?.breed || date);
-  const reply = [acknowledge({ guardian: guardian ?? undefined, pet: pet?.name || undefined, breed: pet?.breed || undefined, date: date ?? undefined }), profileOnly ? "" : answerFor(intent, text, settings), followUp(drafted, intent)]
+  const reply = [acknowledge({ guardian: guardian ?? undefined, pet: pet?.name || undefined, breed: pet?.breed || undefined, date: date ?? undefined }), profileOnly ? "" : answerFor(intent, text, settings), followUp(drafted, intent, text)]
     .filter(Boolean)
     .join("\n\n")
     .slice(0, LIMITS.reply);

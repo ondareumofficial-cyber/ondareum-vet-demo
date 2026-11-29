@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { applyUserMessage, createEmptyConsultation } from "../lib/chatbot.ts";
 import { DEFAULT_HOSPITAL, LIMITS } from "../lib/constants.ts";
-import { consultationsToCsv, escapeCsvCell } from "../lib/csv.ts";
+import { consultationsToCsv, escapeCsvCell, tableToCsv } from "../lib/csv.ts";
 import { extractGuardian, extractPet, extractPreferredDate } from "../lib/extract.ts";
-import { summarizeConsultations } from "../lib/format.ts";
+import { isSameLocalDay, summarizeConsultations } from "../lib/format.ts";
+import { LOCK_FAILS, LOCK_MS, nextLockState } from "../lib/lockout.ts";
 import { createSeedConsultations } from "../lib/seed.ts";
+import { buildVetReservationPayload, isVetReservation, parseSheetRows, REQUEST_LIMIT, shouldSubmitConsultation } from "../lib/sheet.ts";
 import { loadConsultations, sanitizeConsultation, updateConsultationMemo, upsertConsultation } from "../lib/storage.ts";
 import type { Consultation } from "../lib/types.ts";
 
@@ -134,9 +136,10 @@ describe("chatbot and storage", () => {
     memory.clear();
     const seeded = loadConsultations();
     const stats = summarizeConsultations(seeded, NOW);
-    assert.equal(stats.today, 4);
+    assert.equal(stats.total, 5);
     assert.equal(stats.waiting, 2);
     assert.equal(stats.confirmed, 2);
+    assert.equal(stats.today, seeded.filter((item) => isSameLocalDay(item.createdAt, NOW)).length);
 
     let current = createEmptyConsultation(NOW);
     current = applyUserMessage(current, "강아지 예방접종 문의", DEFAULT_HOSPITAL, NOW);
@@ -206,5 +209,53 @@ describe("seed", () => {
     assert.ok(rows.some((row) => row.status === "상담중"));
     assert.ok(rows.some((row) => row.status === "예약완료"));
     assert.match(rows.map((row) => row.inquirySummary).join(" "), /예방접종|중성화|검진/);
+  });
+});
+
+describe("sheet and lockout", () => {
+  it("parses duplicated row arrays, filters vet rows, and limits the request", () => {
+    const cells = ["2026-11-29T03:50:00.000Z", "김서연", "[vet_reservation] 전화 010-1234-5678 / 콩이(말티즈) / 예방접종", "2026-12-03 오전", "대기", "", ""];
+    const agency = ["2026-11-29T03:49:00.000Z", "[홈페이지문의] 상점 (대표)", "010-0000-0000 / 업종: 카페 / 희망일: 2026-12-15", "-", "신규문의", "", ""];
+    const rows = parseSheetRows({
+      status: "ok",
+      rows: [
+        { id: 4, time: cells, name: cells, summary: cells, hopeDate: cells, status: cells, memo: cells },
+        { id: "2", time: agency, name: agency, summary: agency, hopeDate: agency, status: agency, memo: agency },
+        { id: "bad", time: cells },
+      ],
+    });
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0]?.name, "김서연");
+    assert.equal(isVetReservation(rows[0]!), true);
+    assert.equal(isVetReservation(rows[1]!), false);
+
+    const item = applyUserMessage(createEmptyConsultation(NOW), "강아지 예방접종 문의", DEFAULT_HOSPITAL, NOW);
+    const dated = { ...item, guardianName: "김서연", preferredDate: "2026-12-03 (목) 오전", inquirySummary: "가".repeat(500) };
+    dated.messages.push({ id: "m-phone", role: "user", content: "010-1234-5678", createdAt: NOW.toISOString() });
+    assert.equal(shouldSubmitConsultation(item), false);
+    assert.equal(shouldSubmitConsultation(dated), true);
+    const payload = buildVetReservationPayload(dated);
+    assert.equal(payload.type, "vet_reservation");
+    assert.equal(payload.request.length, REQUEST_LIMIT);
+    assert.match(payload.summary, /\[vet_reservation\]/);
+    assert.match(payload.summary, /010-1234-5678/);
+    assert.equal(payload.name, "김서연");
+  });
+
+  it("locks the admin password after five failures and protects csv cells", () => {
+    const now = 1_000_000;
+    let state = { fails: 0, lockedUntil: 0 };
+    for (let i = 0; i < LOCK_FAILS - 1; i += 1) state = nextLockState(state, now, false);
+    assert.equal(state.lockedUntil, 0);
+    state = nextLockState(state, now, false);
+    assert.equal(state.fails, LOCK_FAILS);
+    assert.equal(state.lockedUntil, now + LOCK_MS);
+    assert.equal(nextLockState(state, now + 1000, false).fails, LOCK_FAILS);
+    assert.equal(nextLockState(state, now + LOCK_MS + 1, true).fails, 0);
+
+    const csv = tableToCsv(["메모"], [["=cmd|'+A'", "@sum"]]);
+    assert.equal(csv.charCodeAt(0), 0xfeff);
+    assert.match(csv, /'=cmd\|'\+A'/);
+    assert.match(csv, /'@sum/);
   });
 });

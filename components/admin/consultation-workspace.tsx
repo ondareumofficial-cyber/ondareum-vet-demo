@@ -2,17 +2,25 @@
 
 import { useState } from "react";
 import { LIMITS } from "@/lib/constants";
-import { cycleStatus, formatDateTime, formatParty } from "@/lib/format";
-import { updateConsultationMemo, updateConsultationStatus } from "@/lib/storage";
-import type { Consultation, ConsultationStatus } from "@/lib/types";
+import { formatDateTime, formatParty } from "@/lib/format";
+import { cycleSheetStatus, type AdminRecord } from "@/lib/sheet";
 
-const STATUS_STYLE: Record<ConsultationStatus, string> = {
-  예약완료: "bg-[#0D9488] text-white",
-  상담중: "bg-[#0F172A] text-white",
-  대기: "bg-amber-100 text-amber-900",
-};
+function statusClass(status: string): string {
+  if (status === "예약완료") return "bg-[#0D9488] text-white";
+  if (status === "상담중") return "bg-[#0F172A] text-white";
+  if (status === "대기" || status === "신규문의") return "bg-amber-100 text-amber-900";
+  return "bg-slate-200 text-slate-700";
+}
 
-export function ConsultationWorkspace({ items }: { items: Consultation[] }) {
+export function ConsultationWorkspace({
+  items,
+  onStatus,
+  onMemo,
+}: {
+  items: AdminRecord[];
+  onStatus: (id: string, status: string) => void;
+  onMemo: (id: string, memo: string) => void;
+}) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
 
@@ -20,7 +28,7 @@ export function ConsultationWorkspace({ items }: { items: Consultation[] }) {
     const current = items.find((item) => item.id === id);
     if (!current) return;
     setSelectedId(id);
-    updateConsultationStatus(id, cycleStatus(current.status));
+    onStatus(id, cycleSheetStatus(current.status));
   }
 
   return (
@@ -31,7 +39,7 @@ export function ConsultationWorkspace({ items }: { items: Consultation[] }) {
           <p className="text-xs text-slate-500">{items.length}건</p>
         </div>
         {items.length === 0 ? (
-          <p className="px-5 py-12 text-center text-sm text-slate-500">표시할 상담이 없습니다.</p>
+          <p className="px-5 py-12 text-center text-sm text-slate-500">시트에서 불러온 동물병원 접수가 없습니다.</p>
         ) : (
           <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto lg:max-h-[calc(100dvh-16rem)]">
             {items.map((item) => {
@@ -52,8 +60,8 @@ export function ConsultationWorkspace({ items }: { items: Consultation[] }) {
                     <button
                       type="button"
                       onClick={() => cycle(item.id)}
-                      className={`mt-0.5 h-fit shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[item.status]}`}
-                      aria-label={`상태 변경, 현재 ${item.status}. 다음 상태는 ${cycleStatus(item.status)}`}
+                      className={`mt-0.5 h-fit shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(item.status)}`}
+                      aria-label={`상태 변경, 현재 ${item.status}. 다음 상태는 ${cycleSheetStatus(item.status)}`}
                     >
                       {item.status}
                     </button>
@@ -67,6 +75,7 @@ export function ConsultationWorkspace({ items }: { items: Consultation[] }) {
 
       <DetailPanel
         item={selected}
+        onMemo={onMemo}
         onCycle={() => {
           if (selected) cycle(selected.id);
         }}
@@ -75,7 +84,15 @@ export function ConsultationWorkspace({ items }: { items: Consultation[] }) {
   );
 }
 
-function DetailPanel({ item, onCycle }: { item: Consultation | null; onCycle: () => void }) {
+function DetailPanel({
+  item,
+  onCycle,
+  onMemo,
+}: {
+  item: AdminRecord | null;
+  onCycle: () => void;
+  onMemo: (id: string, memo: string) => void;
+}) {
   const [draft, setDraft] = useState("");
   const [draftFor, setDraftFor] = useState<string | null>(null);
 
@@ -101,8 +118,8 @@ function DetailPanel({ item, onCycle }: { item: Consultation | null; onCycle: ()
           <button
             type="button"
             onClick={onCycle}
-            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[item.status]}`}
-            aria-label={`상태 변경, 현재 ${item.status}. 다음 상태는 ${cycleStatus(item.status)}`}
+            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(item.status)}`}
+            aria-label={`상태 변경, 현재 ${item.status}. 다음 상태는 ${cycleSheetStatus(item.status)}`}
           >
             {item.status}
           </button>
@@ -115,6 +132,10 @@ function DetailPanel({ item, onCycle }: { item: Consultation | null; onCycle: ()
           <div>
             <dt>희망 예약일</dt>
             <dd className="mt-0.5 font-medium text-[#0F172A]">{item.preferredDate}</dd>
+          </div>
+          <div>
+            <dt>연락처</dt>
+            <dd className="mt-0.5 font-medium text-[#0F172A]">{item.phone}</dd>
           </div>
         </dl>
       </div>
@@ -161,7 +182,7 @@ function DetailPanel({ item, onCycle }: { item: Consultation | null; onCycle: ()
             onChange={(event) => {
               const next = event.target.value.slice(0, LIMITS.memo);
               setDraft(next);
-              updateConsultationMemo(item.id, next);
+              onMemo(item.id, next);
             }}
             placeholder="원내 확인 사항을 적어 두세요"
             className="mt-2 w-full resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm leading-6 text-[#0F172A] outline-none ring-[#0D9488] focus:bg-white focus:ring-2"

@@ -9,7 +9,11 @@ async function forward(method: "GET" | "POST", body?: string): Promise<Response>
     cache: "no-store",
   });
   const text = await response.text();
-  return new Response(text, {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+    return Response.json({ status: "error" }, { status: 502, headers: { "cache-control": "no-store" } });
+  }
+  return new Response(trimmed, {
     status: response.ok ? 200 : 502,
     headers: {
       "content-type": "application/json; charset=utf-8",

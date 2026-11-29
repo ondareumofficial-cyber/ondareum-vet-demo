@@ -8,8 +8,7 @@ import { PasswordGate } from "@/components/admin/password-gate";
 import { useAdminAuthed, useClientReady } from "@/components/use-store";
 import { downloadCsv, tableToCsv } from "@/lib/csv";
 import { fileStamp, formatDateTime, formatParty } from "@/lib/format";
-import { isVetReservation, parseSheetRows, toAdminRecord, type AdminRecord } from "@/lib/sheet";
-import { loadSheetOverrides, saveSheetOverride, type SheetOverride } from "@/lib/sheet-store";
+import { buildSheetUpdatePayload, isSheetWriteOk, isVetReservation, parseSheetRows, toAdminRecord, type AdminRecord } from "@/lib/sheet";
 import { loadConsultations, writeAdminAuthed } from "@/lib/storage";
 
 export function AdminShell() {
@@ -19,20 +18,23 @@ export function AdminShell() {
   const [rows, setRows] = useState<AdminRecord[] | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [tab, setTab] = useState<"전체" | "예약대기" | "상담중" | "예약완료">("전체");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     setRefreshing(true);
     try {
       const response = await fetch("/api/sheet", { cache: "no-store" });
       const payload: unknown = await response.json();
-      if (!response.ok) throw new Error("sheet");
-      const overrides = loadSheetOverrides();
+      if (!response.ok || !isSheetWriteOk(payload)) throw new Error("sheet");
       const local = loadConsultations();
-      const vet = parseSheetRows(payload).filter(isVetReservation);
-      const next = vet.map((row) => {
-        const localChat = local.find((item) => row.summary.includes(item.id));
-        return toAdminRecord(row, overrides[row.id], localChat?.messages);
-      });
+      const next = parseSheetRows(payload)
+        .filter(isVetReservation)
+        .map((row) => {
+          const localChat = local.find((item) => row.summary.includes(item.id));
+          return toAdminRecord(row, localChat?.messages);
+        });
       setRows(next);
       setError("");
     } catch {
@@ -58,10 +60,31 @@ export function AdminShell() {
     };
   }, [authed, load]);
 
-  function patch(id: string, override: SheetOverride, apply: (row: AdminRecord) => AdminRecord) {
-    saveSheetOverride(id, override);
-    setRows((current) => (current ? current.map((row) => (row.id === id ? apply(row) : row)) : current));
+  async function saveToSheet(id: string, patch: { status?: string; memo?: string }) {
+    const previous = rows?.find((row) => row.id === id);
+    if (!previous) return;
+    setRows((current) => (current ? current.map((row) => (row.id === id ? { ...row, ...patch } : row)) : current));
+    setToast(null);
+    try {
+      const response = await fetch("/api/sheet", {
+        method: "POST",
+        headers: { "content-type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(buildSheetUpdatePayload(id, patch)),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok || !isSheetWriteOk(payload)) throw new Error("sheet");
+      setToast({ tone: "ok", text: "구글 시트에 저장되었습니다 ✓" });
+    } catch {
+      setRows((current) => (current ? current.map((row) => (row.id === id ? previous : row)) : current));
+      setToast({ tone: "err", text: "시트 저장에 실패했습니다. 다시 시도해 주세요." });
+    }
   }
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   if (!mounted) {
     return (
@@ -83,7 +106,16 @@ export function AdminShell() {
 
   const list = rows ?? [];
   const waiting = list.filter((item) => item.status === "대기").length;
+  const consulting = list.filter((item) => item.status === "상담중").length;
   const confirmed = list.filter((item) => item.status === "예약완료").length;
+  const needle = query.trim();
+  const visible = list.filter((item) => {
+    if (tab === "예약대기" && item.status !== "대기") return false;
+    if (tab === "상담중" && item.status !== "상담중") return false;
+    if (tab === "예약완료" && item.status !== "예약완료") return false;
+    if (!needle) return true;
+    return item.guardianName.includes(needle);
+  });
 
   return (
     <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A]">
@@ -121,10 +153,11 @@ export function AdminShell() {
                   `온다름동물병원_상담내역_${fileStamp()}.csv`,
                   tableToCsv(
                     ["접수 시간", "보호자/반려동물명", "연락처", "문의 내용 요약", "희망 예약일", "상태", "메모"],
-                    list.map((item) => [formatDateTime(item.createdAt), formatParty(item), item.phone, item.inquirySummary, item.preferredDate, item.status, item.memo]),
+                    visible.map((item) => [formatDateTime(item.createdAt), formatParty(item), item.phone, item.inquirySummary, item.preferredDate, item.status, item.memo]),
                   ),
                 )
               }
+              title="현재 탭과 검색 결과만 받습니다"
               className="rounded-xl bg-[#0D9488] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0F766E]"
             >
               엑셀(CSV) 다운로드
@@ -140,20 +173,53 @@ export function AdminShell() {
           <StatusCell label="예약 확정" value={rows === null ? "…" : String(confirmed)} />
           <StatusCell label="오늘의 AI 응답률" value="100%" accent />
         </section>
-        <p className="text-sm text-slate-500">
-          상태와 메모는 이 브라우저에만 저장됩니다. 연결된 시트는 새 접수 추가만 지원하고, 기존 행의 상태·메모 수정은 반영되지 않습니다. 목록은 30초마다 다시 불러옵니다.
-        </p>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["전체", list.length],
+                ["예약대기", waiting],
+                ["상담중", consulting],
+                ["예약완료", confirmed],
+              ] as const
+            ).map(([label, count]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setTab(label)}
+                className={`min-h-11 rounded-full px-4 text-sm font-semibold ${tab === label ? "bg-[#0F172A] text-white" : "bg-white text-slate-600 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"}`}
+              >
+                {label} {count}
+              </button>
+            ))}
+          </div>
+          <label className="block text-sm text-slate-500">
+            <span className="sr-only">보호자 이름 검색</span>
+            <input
+              value={query}
+              maxLength={40}
+              onChange={(event) => setQuery(event.target.value.slice(0, 40))}
+              placeholder="보호자 이름 검색"
+              className="min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-[#0F172A] outline-none ring-[#0D9488] focus:ring-2 lg:w-64"
+            />
+          </label>
+        </div>
+        <p className="text-sm text-slate-500">목록은 30초마다 다시 불러옵니다. 엑셀은 지금 보이는 목록만 받습니다.</p>
         {error ? <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
         {rows === null ? (
           <p className="rounded-2xl bg-white px-5 py-10 text-sm text-slate-500 shadow-[0_8px_30px_rgba(15,23,42,0.06)]">시트 데이터를 불러오는 중입니다.</p>
         ) : (
-          <ConsultationWorkspace
-            items={list}
-            onStatus={(id, status) => patch(id, { status }, (row) => ({ ...row, status }))}
-            onMemo={(id, memo) => patch(id, { memo }, (row) => ({ ...row, memo }))}
-          />
+          <ConsultationWorkspace items={visible} onStatus={(id, status) => void saveToSheet(id, { status })} onMemo={(id, memo) => void saveToSheet(id, { memo })} />
         )}
       </main>
+      {toast ? (
+        <div
+          role="status"
+          className={`fixed bottom-4 right-4 z-50 max-w-xs rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-lg ${toast.tone === "ok" ? "bg-[#0D9488]" : "bg-rose-600"}`}
+        >
+          {toast.text}
+        </div>
+      ) : null}
 
       {settingsOpen ? (
         <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[#0F172A]/40 p-4">

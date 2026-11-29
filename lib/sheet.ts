@@ -2,7 +2,7 @@ import { EMPTY_FIELD } from "./constants";
 import type { ChatMessage, Consultation } from "./types";
 
 export const SHEET_ENDPOINT =
-  "https://script.google.com/macros/s/AKfycbw-ZwZBhdlfOkyQ_G6rMX1ZQDp0j6JKxPb7U5rXAEG6qsGcaQ8L12MTq_y__Mn32-bv/exec";
+  "https://script.google.com/macros/s/AKfycbza2-TpfllTOSjsGCmmLjxs4NqtPH95k5nyWxtyr2Npxerv3xhkqfsrtNMaad9XkwC9/exec";
 
 export const VET_TYPE = "vet_reservation";
 export const REQUEST_LIMIT = 300;
@@ -10,12 +10,21 @@ export const SUBMIT_THROTTLE_MS = 10_000;
 
 export interface SheetRow {
   id: string;
+  type: string;
   time: string;
   name: string;
+  phone: string;
   summary: string;
   hopeDate: string;
   status: string;
   memo: string;
+}
+
+export interface SheetUpdatePayload {
+  action: "update";
+  id: string;
+  status?: string;
+  memo?: string;
 }
 
 export interface VetReservationPayload {
@@ -56,8 +65,13 @@ function clip(value: unknown, max: number): string {
     .slice(0, max);
 }
 
+function textOf(value: unknown, max: number): string {
+  if (Array.isArray(value)) return "";
+  return clip(value, max);
+}
+
 function rowCells(row: Record<string, unknown>): unknown[] | null {
-  for (const key of ["time", "name", "summary", "hopeDate", "status", "memo"]) {
+  for (const key of ["time", "name", "summary", "hopeDate", "status", "memo", "phone"]) {
     const value = row[key];
     if (Array.isArray(value)) return value;
   }
@@ -65,33 +79,97 @@ function rowCells(row: Record<string, unknown>): unknown[] | null {
   return null;
 }
 
+function fromCells(id: string, cells: unknown[], type = ""): SheetRow {
+  return {
+    id,
+    type: clip(type, 40),
+    time: clip(cells[0], 40),
+    name: clip(cells[1], 80),
+    phone: "",
+    summary: clip(cells[2], 500),
+    hopeDate: clip(cells[3], 80),
+    status: clip(cells[4], 40),
+    memo: clip(cells[5], 300),
+  };
+}
+
+function fromRecord(record: Record<string, unknown>, fallbackId = ""): SheetRow | null {
+  const cells = rowCells(record);
+  const id = textOf(record.id ?? record.row ?? fallbackId, 40);
+  if (cells) {
+    const safeId = /^\d{1,10}$/.test(id) ? id : "";
+    if (!safeId) return null;
+    const row = fromCells(safeId, cells, textOf(record.type, 40));
+    const phone = textOf(record.phone, 20);
+    if (phone) row.phone = phone;
+    return row;
+  }
+  if (!id) return null;
+  return {
+    id: id.slice(0, 40),
+    type: textOf(record.type, 40),
+    time: textOf(record.time ?? record.createdAt, 40),
+    name: textOf(record.name ?? record.guardianName, 80),
+    phone: textOf(record.phone, 20),
+    summary: textOf(record.summary ?? record.request, 500),
+    hopeDate: textOf(record.hopeDate ?? record.preferredDate, 80),
+    status: textOf(record.status, 40),
+    memo: textOf(record.memo, 300),
+  };
+}
+
 export function parseSheetRows(payload: unknown): SheetRow[] {
   if (!payload || typeof payload !== "object") return [];
-  const rows = (payload as { rows?: unknown }).rows;
+  const body = payload as { rows?: unknown; headers?: unknown };
+  const rows = body.rows;
   if (!Array.isArray(rows)) return [];
+  const headers = Array.isArray(body.headers) ? body.headers.map((header) => clip(header, 40)) : [];
   const parsed: SheetRow[] = [];
   for (const item of rows.slice(0, 500)) {
+    if (Array.isArray(item)) {
+      const record: Record<string, unknown> = {};
+      headers.forEach((header, index) => {
+        if (header) record[header] = item[index];
+      });
+      if (record.id === undefined && item.length > 0) record.id = item[0];
+      const row = fromRecord(record);
+      if (row) parsed.push(row);
+      continue;
+    }
     if (!item || typeof item !== "object") continue;
-    const record = item as Record<string, unknown>;
-    const id = clip(record.id, 20);
-    if (!/^\d{1,10}$/.test(id)) continue;
-    const cells = rowCells(record);
-    if (!cells) continue;
-    parsed.push({
-      id,
-      time: clip(cells[0], 40),
-      name: clip(cells[1], 80),
-      summary: clip(cells[2], 500),
-      hopeDate: clip(cells[3], 80),
-      status: clip(cells[4], 40),
-      memo: clip(cells[5], 300),
-    });
+    const row = fromRecord(item as Record<string, unknown>);
+    if (row) parsed.push(row);
   }
   return parsed;
 }
 
 export function isVetReservation(row: SheetRow): boolean {
-  return row.summary.includes(`[${VET_TYPE}]`) || row.name.includes(`[${VET_TYPE}]`);
+  if (row.type === "agency_inquiry") return false;
+  if (row.name.includes("[홈페이지문의]") || row.summary.includes("[홈페이지문의]")) return false;
+  if (row.type === VET_TYPE || row.summary.includes(`[${VET_TYPE}]`) || row.name.includes(`[${VET_TYPE}]`)) return true;
+  return row.type === "" || row.type === VET_TYPE;
+}
+
+export function isSheetWriteOk(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const status = (payload as { status?: unknown }).status;
+  return status === "saved" || status === "updated" || status === "ok";
+}
+
+export function buildSheetUpdatePayload(id: string, patch: { status?: string; memo?: string }): SheetUpdatePayload {
+  const payload: SheetUpdatePayload = { action: "update", id: id.slice(0, 40) };
+  if (patch.status !== undefined) payload.status = patch.status.trim().slice(0, 40);
+  if (patch.memo !== undefined) payload.memo = patch.memo.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, 300);
+  return payload;
+}
+
+export function phoneCallHref(...values: string[]): string | null {
+  const source = values.join(" ");
+  const found = source.match(PHONE_PATTERN);
+  if (!found) return null;
+  const digits = found[0].replace(/\D/g, "");
+  if (!/^01[016789]\d{7,8}$/.test(digits)) return null;
+  return `tel:${digits}`;
 }
 
 export function findPhone(item: Pick<Consultation, "messages">): string {
@@ -141,13 +219,14 @@ function splitSummary(summary: string): { phone: string; pet: string; request: s
   return { phone: phone.slice(0, 20), pet: pet.slice(0, 80), request: request.slice(0, 300) };
 }
 
-export function toAdminRecord(row: SheetRow, override?: { status?: string; memo?: string }, localMessages?: ChatMessage[]): AdminRecord {
+export function toAdminRecord(row: SheetRow, localMessages?: ChatMessage[]): AdminRecord {
   const parts = splitSummary(row.summary);
   const petMatch = parts.pet.match(/^(.*?)(?:\(([^)]+)\))?$/);
   const petName = (petMatch?.[1] || parts.pet || "미입력").trim().slice(0, 30) || "미입력";
   const petBreed = (petMatch?.[2] || "미입력").trim().slice(0, 30) || "미입력";
-  const status = clip(override?.status || row.status || "상담중", 40) || "상담중";
-  const memo = override && override.memo !== undefined ? clip(override.memo, 300) : row.memo;
+  const phone = row.phone || parts.phone || "미입력";
+  const status = clip(row.status || "상담중", 40) || "상담중";
+  const memo = clip(row.memo, 300);
   const createdAt = Number.isNaN(new Date(row.time).getTime()) ? new Date(0).toISOString() : new Date(row.time).toISOString();
   const messages =
     localMessages && localMessages.length > 0
@@ -172,7 +251,7 @@ export function toAdminRecord(row: SheetRow, override?: { status?: string; memo?
     guardianName: row.name || "미입력",
     petName,
     petBreed,
-    phone: parts.phone,
+    phone,
     inquirySummary: parts.request || row.summary,
     preferredDate: row.hopeDate || "미입력",
     status,

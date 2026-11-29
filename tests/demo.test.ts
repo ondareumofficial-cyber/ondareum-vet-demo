@@ -9,7 +9,7 @@ import { extractGuardian, extractPet, extractPreferredDate } from "../lib/extrac
 import { isSameLocalDay, summarizeConsultations } from "../lib/format.ts";
 import { LOCK_FAILS, LOCK_MS, nextLockState } from "../lib/lockout.ts";
 import { createSeedConsultations } from "../lib/seed.ts";
-import { buildVetReservationPayload, isVetReservation, parseSheetRows, REQUEST_LIMIT, shouldSubmitConsultation } from "../lib/sheet.ts";
+import { buildSheetUpdatePayload, buildVetReservationPayload, isVetReservation, parseSheetRows, phoneCallHref, REQUEST_LIMIT, shouldSubmitConsultation } from "../lib/sheet.ts";
 import { loadConsultations, sanitizeConsultation, updateConsultationMemo, upsertConsultation } from "../lib/storage.ts";
 import type { Consultation } from "../lib/types.ts";
 
@@ -228,6 +228,37 @@ describe("sheet and lockout", () => {
     assert.equal(rows[0]?.name, "김서연");
     assert.equal(isVetReservation(rows[0]!), true);
     assert.equal(isVetReservation(rows[1]!), false);
+
+    const scalar = parseSheetRows({
+      status: "ok",
+      headers: ["id", "type", "name", "phone", "summary", "hopeDate", "status", "memo", "time"],
+      rows: [
+        {
+          id: "12",
+          type: "vet_reservation",
+          time: "2026-11-29T04:02:00.000Z",
+          name: "김서연",
+          phone: "010-1234-5678",
+          summary: "예방접종",
+          hopeDate: "2026-12-03",
+          status: "대기",
+          memo: "메모",
+        },
+        ["13", "agency_inquiry", "상점", "010-0000-0000", "문의", "-", "신규문의", "", "2026-11-29T01:00:00.000Z"],
+      ],
+    });
+    assert.equal(scalar[0]?.phone, "010-1234-5678");
+    assert.equal(scalar[0]?.memo, "메모");
+    assert.equal(isVetReservation(scalar[0]!), true);
+    assert.equal(scalar[1]?.type, "agency_inquiry");
+    assert.equal(isVetReservation(scalar[1]!), false);
+    assert.equal(phoneCallHref("전화 010-1234-5678"), "tel:01012345678");
+    assert.deepEqual(buildSheetUpdatePayload("12", { status: "상담중", memo: "  =메모  " }), {
+      action: "update",
+      id: "12",
+      status: "상담중",
+      memo: "=메모",
+    });
 
     const item = applyUserMessage(createEmptyConsultation(NOW), "강아지 예방접종 문의", DEFAULT_HOSPITAL, NOW);
     const dated = { ...item, guardianName: "김서연", preferredDate: "2026-12-03 (목) 오전", inquirySummary: "가".repeat(500) };

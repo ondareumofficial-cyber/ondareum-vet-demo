@@ -19,6 +19,7 @@ export function ChatPage() {
   const [typing, setTyping] = useState(false);
   const [hiddenId, setHiddenId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [keyboardInset, setKeyboardInset] = useState(0);
   const [sheetNotice, setSheetNotice] = useState("");
   const [sheetError, setSheetError] = useState("");
   const [sheetWait, setSheetWait] = useState(0);
@@ -37,7 +38,22 @@ export function ChatPage() {
     const node = scrollerRef.current;
     if (!node) return;
     node.scrollTop = node.scrollHeight;
-  }, [record, typing]);
+  }, [record, typing, sheetNotice]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const syncInset = () => {
+      const overlap = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      setKeyboardInset(overlap);
+    };
+    viewport.addEventListener("resize", syncInset);
+    viewport.addEventListener("scroll", syncInset);
+    return () => {
+      viewport.removeEventListener("resize", syncInset);
+      viewport.removeEventListener("scroll", syncInset);
+    };
+  }, []);
 
   async function deliver(item: Consultation) {
     if (!shouldSubmitConsultation(item) || wasConsultationSent(item.id) || sheetSending) return;
@@ -63,7 +79,7 @@ export function ChatPage() {
       const saved = payload && typeof payload === "object" && (payload as { status?: string }).status === "saved";
       if (!response.ok || !saved) throw new Error("sheet");
       markConsultationSent(item.id);
-      setSheetNotice("상담 접수를 시트에 전달했습니다.");
+      setSheetNotice("접수가 완료되었습니다. 원장님 확인 후 빠르게 연락드리겠습니다");
       setSheetError("");
     } catch {
       setSheetNotice("");
@@ -111,7 +127,7 @@ export function ChatPage() {
   const messages = (record?.messages ?? []).filter((message) => message.id !== hiddenId);
 
   return (
-    <div className="flex h-dvh flex-col bg-[#f3faf6] text-slate-900">
+    <div className="flex h-dvh max-h-dvh flex-col bg-[#f3faf6] text-slate-900" style={{ paddingBottom: keyboardInset }}>
       <header className="shrink-0 border-b border-emerald-100 bg-white">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
@@ -133,7 +149,7 @@ export function ChatPage() {
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden bg-white sm:my-4 sm:rounded-3xl sm:border sm:border-emerald-100 sm:shadow-sm">
+      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-hidden bg-white sm:my-4 sm:rounded-3xl sm:border sm:border-emerald-100 sm:shadow-sm">
         <div ref={scrollerRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-5" aria-live="polite">
           <MessageBubble role="assistant" content={WELCOME_MESSAGE} />
           {messages.map((message) => (
@@ -153,7 +169,7 @@ export function ChatPage() {
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t border-slate-100 bg-white px-4 py-3">
+        <div className="sticky bottom-0 shrink-0 border-t border-slate-100 bg-white px-4 py-3">
           <div className="mb-3 flex flex-wrap gap-2">
             {QUICK_QUESTIONS.map((question) => (
               <button
@@ -185,6 +201,7 @@ export function ChatPage() {
               rows={1}
               disabled={!mounted || typing}
               placeholder="궁금한 점을 입력해 주세요"
+              onFocus={() => inputRef.current?.scrollIntoView({ block: "nearest" })}
               onChange={(event) => setDraft(event.target.value.slice(0, LIMITS.message))}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
@@ -203,7 +220,11 @@ export function ChatPage() {
             </button>
           </form>
           {error ? <p className="mt-2 text-xs text-rose-600">{error}</p> : null}
-          {sheetNotice ? <p className="mt-2 text-xs font-medium text-emerald-700">{sheetNotice}</p> : null}
+          {sheetNotice ? (
+            <div className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-950 ring-1 ring-emerald-200">
+              {sheetNotice}
+            </div>
+          ) : null}
           {sheetError ? (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <p className="text-xs text-rose-600">{sheetError}</p>

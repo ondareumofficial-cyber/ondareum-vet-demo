@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { LIMITS } from "@/lib/constants";
 import { formatDateTime, formatParty } from "@/lib/format";
-import { cycleSheetStatus, type AdminRecord } from "@/lib/sheet";
+import { cycleSheetStatus, phoneCallHref, type AdminRecord } from "@/lib/sheet";
 
 function statusClass(status: string): string {
   if (status === "예약완료") return "bg-[#0D9488] text-white";
@@ -57,6 +57,7 @@ export function ConsultationWorkspace({
                       <span className="mt-1 block truncate text-sm text-slate-600">{item.inquirySummary}</span>
                       <span className="mt-1 block text-xs text-slate-400">희망일 {item.preferredDate}</span>
                     </button>
+                    <CallButton phone={item.phone} summary={item.inquirySummary} />
                     <button
                       type="button"
                       onClick={() => cycle(item.id)}
@@ -138,6 +139,7 @@ function DetailPanel({
             <dd className="mt-0.5 font-medium text-[#0F172A]">{item.phone}</dd>
           </div>
         </dl>
+        <CallButton phone={item.phone} summary={item.inquirySummary} prominent />
       </div>
 
       <div className="space-y-4 px-5 py-4">
@@ -179,19 +181,42 @@ function DetailPanel({
             value={draft}
             maxLength={LIMITS.memo}
             rows={4}
-            onChange={(event) => {
-              const next = event.target.value.slice(0, LIMITS.memo);
-              setDraft(next);
-              onMemo(item.id, next);
-            }}
+            onChange={(event) => setDraft(event.target.value.slice(0, LIMITS.memo))}
             placeholder="원내 확인 사항을 적어 두세요"
             className="mt-2 w-full resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm leading-6 text-[#0F172A] outline-none ring-[#0D9488] focus:bg-white focus:ring-2"
           />
-          <p className="mt-1 text-right text-[11px] text-slate-400">
-            {draft.length}/{LIMITS.memo} · 이 브라우저에 저장됩니다
-          </p>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <p className="text-[11px] text-slate-400">
+              {draft.length}/{LIMITS.memo}
+            </p>
+            <button
+              type="button"
+              disabled={draft === item.memo}
+              onClick={() => onMemo(item.id, draft)}
+              className="min-h-11 rounded-xl bg-[#0F172A] px-4 text-sm font-semibold text-white hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:bg-slate-300"
+            >
+              메모 저장
+            </button>
+          </div>
         </section>
       </div>
     </aside>
+  );
+}
+
+function CallButton({ phone, summary, prominent = false }: { phone: string; summary: string; prominent?: boolean }) {
+  const href = phoneCallHref(phone, summary);
+  if (!href) return null;
+  return (
+    <a
+      href={href}
+      className={
+        prominent
+          ? "mt-3 inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#0D9488] px-4 text-sm font-semibold text-white"
+          : "inline-flex min-h-11 shrink-0 items-center justify-center self-center rounded-xl bg-[#0D9488] px-3 text-xs font-semibold text-white"
+      }
+    >
+      전화 걸기
+    </a>
   );
 }

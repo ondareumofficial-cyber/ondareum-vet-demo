@@ -2,7 +2,7 @@ import { EMPTY_FIELD } from "./constants";
 import type { ChatMessage, Consultation } from "./types";
 
 export const SHEET_ENDPOINT =
-  "https://script.google.com/macros/s/AKfycbxU5lLimgT29TudXhRYYYtUvy0Mz01H2vdSpvssjMaOOLNlYQno2vCNv6AdRx5k0qB2/exec";
+  "https://script.google.com/macros/s/AKfycbw-ZwZBhdlfOkyQ_G6rMX1ZQDp0j6JKxPb7U5rXAEG6qsGcaQ8L12MTq_y__Mn32-bv/exec";
 
 export const VET_TYPE = "vet_reservation";
 export const REQUEST_LIMIT = 300;

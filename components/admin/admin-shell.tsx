@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConsultationWorkspace } from "@/components/admin/consultation-workspace";
 import { HospitalForm } from "@/components/admin/hospital-form";
 import { PasswordGate } from "@/components/admin/password-gate";
@@ -21,6 +21,13 @@ export function AdminShell() {
   const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [tab, setTab] = useState<"전체" | "예약대기" | "상담중" | "예약완료">("전체");
   const [query, setQuery] = useState("");
+  const rowsRef = useRef<AdminRecord[] | null>(null);
+  const pendingRef = useRef<Map<string, { status: string; memo: string }>>(new Map());
+  const writingRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -33,7 +40,14 @@ export function AdminShell() {
         .filter(isVetReservation)
         .map((row) => {
           const localChat = local.find((item) => row.summary.includes(item.id));
-          return toAdminRecord(row, localChat?.messages);
+          const record = toAdminRecord(row, localChat?.messages);
+          const pending = pendingRef.current.get(record.id);
+          if (pending) return { ...record, status: pending.status, memo: pending.memo };
+          if (writingRef.current.has(record.id)) {
+            const local = rowsRef.current?.find((item) => item.id === record.id);
+            if (local) return { ...record, status: local.status, memo: local.memo };
+          }
+          return record;
         });
       setRows(next);
       setError("");
@@ -60,24 +74,48 @@ export function AdminShell() {
     };
   }, [authed, load]);
 
-  async function saveToSheet(id: string, patch: { status?: string; memo?: string }) {
-    const previous = rows?.find((row) => row.id === id);
-    if (!previous) return;
+  function applyLocal(id: string, patch: { status?: string; memo?: string }) {
     setRows((current) => (current ? current.map((row) => (row.id === id ? { ...row, ...patch } : row)) : current));
-    setToast(null);
-    try {
-      const response = await fetch("/api/sheet", {
-        method: "POST",
-        headers: { "content-type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(buildSheetUpdatePayload(id, patch)),
-      });
-      const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok || !isSheetWriteOk(payload)) throw new Error("sheet");
-      setToast({ tone: "ok", text: "구글 시트에 저장되었습니다 ✓" });
-    } catch {
-      setRows((current) => (current ? current.map((row) => (row.id === id ? previous : row)) : current));
-      setToast({ tone: "err", text: "시트 저장에 실패했습니다. 다시 시도해 주세요." });
+  }
+
+  async function flushRow(id: string) {
+    if (writingRef.current.has(id)) return;
+    writingRef.current.add(id);
+    let failed = false;
+    while (!failed) {
+      const desired = pendingRef.current.get(id);
+      if (!desired) break;
+      pendingRef.current.delete(id);
+      try {
+        const response = await fetch("/api/sheet", {
+          method: "POST",
+          headers: { "content-type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(buildSheetUpdatePayload(id, desired)),
+        });
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok || !isSheetWriteOk(payload)) throw new Error("sheet");
+        setToast({ tone: "ok", text: "구글 시트에 저장되었습니다 ✓" });
+      } catch {
+        failed = true;
+        pendingRef.current.delete(id);
+        setToast({ tone: "err", text: "시트 저장에 실패했습니다. 다시 시도해 주세요." });
+        void load();
+      }
     }
+    writingRef.current.delete(id);
+    if (!failed && pendingRef.current.has(id)) void flushRow(id);
+  }
+
+  function saveToSheet(id: string, patch: { status?: string; memo?: string }) {
+    const previous = rowsRef.current?.find((row) => row.id === id);
+    if (!previous) return;
+    const desired = {
+      status: patch.status ?? pendingRef.current.get(id)?.status ?? previous.status,
+      memo: patch.memo ?? pendingRef.current.get(id)?.memo ?? previous.memo,
+    };
+    pendingRef.current.set(id, desired);
+    applyLocal(id, desired);
+    void flushRow(id);
   }
 
   useEffect(() => {

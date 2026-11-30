@@ -86,6 +86,7 @@ describe("extract", () => {
     assert.equal(extractGuardian("진료시간 알려주세요"), null);
     assert.equal(extractGuardian("안녕하세요"), null);
     assert.equal(extractGuardian("김서연", { awaiting: true }), "김서연");
+    assert.equal(extractGuardian("TEST - E2E 확인", { awaiting: true }), "TEST - E2E 확인");
 
     assert.deepEqual(extractPet("콩이", { awaiting: true }), { name: "콩이", breed: "" });
     assert.deepEqual(extractPet("초코예요", { awaiting: true }), { name: "초코", breed: "" });

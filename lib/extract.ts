@@ -96,6 +96,14 @@ export function extractGuardian(text: string, options?: { awaiting?: boolean }):
     return acceptGuardian(normalized);
   }
   if (options?.awaiting && /^[가-힣]{2,5}$/.test(normalized)) return acceptGuardian(normalized);
+  if (
+    options?.awaiting &&
+    !/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(text) &&
+    !extractPreferredDate(text, { eager: true }) &&
+    /^[\p{L}\p{N}][\p{L}\p{N} .'_-]{1,39}$/u.test(normalized)
+  ) {
+    return normalized.slice(0, 40);
+  }
   return null;
 }
 

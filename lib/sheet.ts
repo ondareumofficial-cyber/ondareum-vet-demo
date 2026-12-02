@@ -18,6 +18,7 @@ export interface SheetRow {
   hopeDate: string;
   status: string;
   memo: string;
+  visitCount: number | null;
 }
 
 export interface SheetUpdatePayload {
@@ -52,6 +53,7 @@ export interface AdminRecord {
   preferredDate: string;
   status: string;
   memo: string;
+  visitCount: number | null;
   messages: ChatMessage[];
 }
 
@@ -63,6 +65,12 @@ function clip(value: unknown, max: number): string {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, "")
     .trim()
     .slice(0, max);
+}
+
+function countOf(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.max(0, Math.floor(value));
+  if (typeof value === "string" && /^\d{1,4}$/.test(value.trim())) return Number(value.trim());
+  return null;
 }
 
 function textOf(value: unknown, max: number): string {
@@ -90,6 +98,7 @@ function fromCells(id: string, cells: unknown[], type = ""): SheetRow {
     hopeDate: clip(cells[3], 80),
     status: clip(cells[4], 40),
     memo: clip(cells[5], 300),
+    visitCount: null,
   };
 }
 
@@ -115,6 +124,7 @@ function fromRecord(record: Record<string, unknown>, fallbackId = ""): SheetRow 
     hopeDate: textOf(record.hopeDate ?? record.preferredDate, 80),
     status: textOf(record.status, 40),
     memo: textOf(record.memo, 300),
+    visitCount: countOf(record.visitCount),
   };
 }
 
@@ -225,7 +235,8 @@ export function toAdminRecord(row: SheetRow, localMessages?: ChatMessage[]): Adm
   const petName = (petMatch?.[1] || parts.pet || "미입력").trim().slice(0, 30) || "미입력";
   const petBreed = (petMatch?.[2] || "미입력").trim().slice(0, 30) || "미입력";
   const phone = row.phone || parts.phone || "미입력";
-  const status = clip(row.status || "상담중", 40) || "상담중";
+  const rawStatus = clip(row.status || "상담중", 40) || "상담중";
+  const status = rawStatus === "예약완료" ? "예약확정" : rawStatus;
   const memo = clip(row.memo, 300);
   const createdAt = Number.isNaN(new Date(row.time).getTime()) ? new Date(0).toISOString() : new Date(row.time).toISOString();
   const messages =
@@ -256,13 +267,22 @@ export function toAdminRecord(row: SheetRow, localMessages?: ChatMessage[]): Adm
     preferredDate: row.hopeDate || "미입력",
     status,
     memo,
+    visitCount: row.visitCount,
     messages,
   };
 }
 
+export function visitBadgeLabel(count: number | null | undefined): string | null {
+  if (count == null || Number.isNaN(count)) return null;
+  if (count >= 2) return `단골 (${count}회)`;
+  if (count === 1) return "신규방문";
+  return null;
+}
+
 export function cycleSheetStatus(status: string): string {
-  const order = ["대기", "상담중", "예약완료"];
-  const index = order.indexOf(status);
+  const normalized = status === "예약완료" ? "예약확정" : status;
+  const order = ["대기", "상담중", "예약확정", "방문완료"];
+  const index = order.indexOf(normalized);
   if (index === -1) return "대기";
   return order[(index + 1) % order.length];
 }

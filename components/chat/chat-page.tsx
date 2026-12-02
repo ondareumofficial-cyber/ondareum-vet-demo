@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useChatSessionId, useClientReady, useConsultations } from "@/components/use-store";
 import { applyUserMessage, createEmptyConsultation } from "@/lib/chatbot";
 import { LIMITS, QUICK_QUESTIONS, WELCOME_MESSAGE } from "@/lib/constants";
+import { containsSensitiveData, SENSITIVE_WARNING } from "@/lib/sensitive";
 import { buildVetReservationPayload, shouldSubmitConsultation } from "@/lib/sheet";
 import { markConsultationSent, markSubmissionAttempt, submissionWaitMs, wasConsultationSent } from "@/lib/sheet-store";
 import { getHospitalSnapshot, upsertConsultation, writeChatSessionId } from "@/lib/storage";
@@ -95,9 +96,49 @@ export function ChatPage() {
     return () => window.clearTimeout(timer);
   }, [sheetWait]);
 
+  async function completeWithGemini(item: Consultation, previousPreferred: string) {
+    const history = item.messages.slice(0, -1).map((message) => ({ role: message.role, content: message.content }));
+    let reply = "지금은 AI 상담 연결이 원활하지 않습니다. 진료 안내가 필요하시면 희망 날짜를 남겨 주시거나 병원으로 전화해 주세요.";
+    let acceptedSlot: string | null = null;
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messages: history }),
+      });
+      const payload = (await response.json().catch(() => null)) as { reply?: string; acceptedSlot?: string | null; blocked?: boolean } | null;
+      if (payload?.reply) reply = payload.reply;
+      if (payload?.acceptedSlot) acceptedSlot = payload.acceptedSlot;
+      if (payload?.blocked) {
+        setHiddenId(null);
+        setTyping(false);
+        setError(payload.reply || SENSITIVE_WARNING);
+        return;
+      }
+    } catch {
+      reply = "지금은 AI 상담 연결이 원활하지 않습니다. 진료 안내가 필요하시면 희망 날짜를 남겨 주시거나 병원으로 전화해 주세요.";
+    }
+    const next = {
+      ...item,
+      preferredDate: acceptedSlot ?? previousPreferred,
+      status: acceptedSlot ? "대기" : item.status,
+      messages: item.messages.map((message, index, all) => (index === all.length - 1 ? { ...message, content: reply } : message)),
+    };
+    const saved = upsertConsultation(next as Consultation);
+    const stored = saved.find((row) => row.id === item.id) ?? (next as Consultation);
+    setHiddenId(null);
+    setTyping(false);
+    if (acceptedSlot) void deliver(stored);
+  }
+
   function send(raw: string) {
     const text = raw.trim().slice(0, LIMITS.message);
     if (!text || typing || !mounted) return;
+    if (containsSensitiveData(text)) {
+      setError(SENSITIVE_WARNING);
+      setDraft("");
+      return;
+    }
     const fresh = record ?? createEmptyConsultation();
     const full = applyUserMessage(fresh, text, getHospitalSnapshot());
     const assistantId = full.messages.at(-1)?.id ?? null;
@@ -115,13 +156,7 @@ export function ChatPage() {
       return;
     }
     if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      setHiddenId(null);
-      setTyping(false);
-      timerRef.current = null;
-      inputRef.current?.focus();
-    }, 800);
-    void deliver(stored);
+    void completeWithGemini(stored, fresh.preferredDate);
   }
 
   const messages = (record?.messages ?? []).filter((message) => message.id !== hiddenId);

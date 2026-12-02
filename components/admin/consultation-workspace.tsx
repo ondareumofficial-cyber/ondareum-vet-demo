@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { LIMITS } from "@/lib/constants";
 import { formatDateTime, formatParty } from "@/lib/format";
-import { cycleSheetStatus, phoneCallHref, type AdminRecord } from "@/lib/sheet";
+import { cycleSheetStatus, phoneCallHref, visitBadgeLabel, type AdminRecord } from "@/lib/sheet";
 
 function statusClass(status: string): string {
-  if (status === "예약완료") return "bg-[#0D9488] text-white";
+  if (status === "예약확정" || status === "예약완료") return "bg-[#0D9488] text-white";
+  if (status === "방문완료") return "bg-slate-700 text-white";
   if (status === "상담중") return "bg-[#0F172A] text-white";
   if (status === "대기" || status === "신규문의") return "bg-amber-100 text-amber-900";
   return "bg-slate-200 text-slate-700";
@@ -51,7 +52,10 @@ export function ConsultationWorkspace({
                   >
                     <button type="button" onClick={() => setSelectedId(item.id)} className="min-w-0 flex-1 text-left">
                       <span className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold text-[#0F172A]">{formatParty(item)}</span>
+                        <span className="truncate text-sm font-semibold text-[#0F172A]">
+                          {formatParty(item)}
+                          <VisitBadge count={item.visitCount} />
+                        </span>
                         <span className="shrink-0 text-[11px] text-slate-400">{formatDateTime(item.createdAt)}</span>
                       </span>
                       <span className="mt-1 block truncate text-sm text-slate-600">{item.inquirySummary}</span>
@@ -115,7 +119,10 @@ function DetailPanel({
       <div className="border-b border-slate-100 px-5 py-4">
         <p className="text-xs font-medium text-[#0D9488]">선택한 상담</p>
         <div className="mt-1 flex items-start justify-between gap-3">
-          <h2 className="text-lg font-semibold text-[#0F172A] [overflow-wrap:anywhere]">{formatParty(item)}</h2>
+          <h2 className="text-lg font-semibold text-[#0F172A] [overflow-wrap:anywhere]">
+            {formatParty(item)}
+            <VisitBadge count={item.visitCount} />
+          </h2>
           <button
             type="button"
             onClick={onCycle}
@@ -201,6 +208,17 @@ function DetailPanel({
         </section>
       </div>
     </aside>
+  );
+}
+
+function VisitBadge({ count }: { count: number | null }) {
+  const label = visitBadgeLabel(count);
+  if (!label) return null;
+  const regular = count != null && count >= 2;
+  return (
+    <span className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${regular ? "bg-[#F6C445] text-[#6B4A00] ring-1 ring-[#E0AE2A]" : "bg-slate-100 text-slate-600"}`}>
+      {label}
+    </span>
   );
 }
 

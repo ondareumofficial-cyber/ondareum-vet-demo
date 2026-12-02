@@ -19,7 +19,7 @@ export function AdminShell() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const [tab, setTab] = useState<"전체" | "예약대기" | "상담중" | "예약완료">("전체");
+  const [tab, setTab] = useState<"전체" | "대기" | "상담중" | "예약확정" | "방문완료">("전체");
   const [query, setQuery] = useState("");
   const rowsRef = useRef<AdminRecord[] | null>(null);
   const pendingRef = useRef<Map<string, { status: string; memo: string }>>(new Map());
@@ -145,12 +145,11 @@ export function AdminShell() {
   const list = rows ?? [];
   const waiting = list.filter((item) => item.status === "대기").length;
   const consulting = list.filter((item) => item.status === "상담중").length;
-  const confirmed = list.filter((item) => item.status === "예약완료").length;
+  const confirmed = list.filter((item) => item.status === "예약확정").length;
+  const visited = list.filter((item) => item.status === "방문완료").length;
   const needle = query.trim();
   const visible = list.filter((item) => {
-    if (tab === "예약대기" && item.status !== "대기") return false;
-    if (tab === "상담중" && item.status !== "상담중") return false;
-    if (tab === "예약완료" && item.status !== "예약완료") return false;
+    if (tab !== "전체" && item.status !== tab) return false;
     if (!needle) return true;
     return item.guardianName.includes(needle);
   });
@@ -190,8 +189,8 @@ export function AdminShell() {
                 downloadCsv(
                   `온다름동물병원_상담내역_${fileStamp()}.csv`,
                   tableToCsv(
-                    ["접수 시간", "보호자/반려동물명", "연락처", "문의 내용 요약", "희망 예약일", "상태", "메모"],
-                    visible.map((item) => [formatDateTime(item.createdAt), formatParty(item), item.phone, item.inquirySummary, item.preferredDate, item.status, item.memo]),
+                    ["접수 시간", "보호자/반려동물명", "연락처", "문의 내용 요약", "희망 예약일", "상태", "방문횟수", "메모"],
+                    visible.map((item) => [formatDateTime(item.createdAt), formatParty(item), item.phone, item.inquirySummary, item.preferredDate, item.status, item.visitCount == null ? "" : String(item.visitCount), item.memo]),
                   ),
                 )
               }
@@ -207,8 +206,8 @@ export function AdminShell() {
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 lg:px-6 lg:py-6">
         <section className="grid grid-cols-2 overflow-hidden rounded-2xl bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)] lg:grid-cols-4">
           <StatusCell label="전체 상담" value={rows === null ? "…" : String(list.length)} />
-          <StatusCell label="예약 대기" value={rows === null ? "…" : String(waiting)} />
-          <StatusCell label="예약 확정" value={rows === null ? "…" : String(confirmed)} />
+          <StatusCell label="대기" value={rows === null ? "…" : String(waiting)} />
+          <StatusCell label="예약확정" value={rows === null ? "…" : String(confirmed)} />
           <StatusCell label="오늘의 AI 응답률" value="100%" accent />
         </section>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -216,9 +215,10 @@ export function AdminShell() {
             {(
               [
                 ["전체", list.length],
-                ["예약대기", waiting],
+                ["대기", waiting],
                 ["상담중", consulting],
-                ["예약완료", confirmed],
+                ["예약확정", confirmed],
+                ["방문완료", visited],
               ] as const
             ).map(([label, count]) => (
               <button

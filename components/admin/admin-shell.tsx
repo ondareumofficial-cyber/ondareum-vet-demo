@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConsultationWorkspace } from "@/components/admin/consultation-workspace";
+import { ReviewAssistant } from "@/components/admin/review-assistant";
 import { HospitalForm } from "@/components/admin/hospital-form";
 import { PasswordGate } from "@/components/admin/password-gate";
 import { useAdminAuthed, useClientReady } from "@/components/use-store";
@@ -19,7 +20,7 @@ export function AdminShell() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const [tab, setTab] = useState<"전체" | "대기" | "상담중" | "예약확정" | "방문완료">("전체");
+  const [tab, setTab] = useState<"전체" | "대기" | "상담중" | "예약확정" | "방문완료" | "도우미">("전체");
   const [query, setQuery] = useState("");
   const rowsRef = useRef<AdminRecord[] | null>(null);
   const pendingRef = useRef<Map<string, { status: string; memo: string }>>(new Map());
@@ -148,8 +149,9 @@ export function AdminShell() {
   const confirmed = list.filter((item) => item.status === "예약확정").length;
   const visited = list.filter((item) => item.status === "방문완료").length;
   const needle = query.trim();
+  const showingAssistant = tab === "도우미";
   const visible = list.filter((item) => {
-    if (tab !== "전체" && item.status !== tab) return false;
+    if (!showingAssistant && tab !== "전체" && item.status !== tab) return false;
     if (!needle) return true;
     return item.guardianName.includes(needle);
   });
@@ -230,24 +232,39 @@ export function AdminShell() {
                 {label} {count}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setTab("도우미")}
+              className={`min-h-11 rounded-full px-4 text-sm font-semibold ${tab === "도우미" ? "bg-[#0F172A] text-white" : "bg-white text-slate-600 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"}`}
+            >
+              AI 리뷰 답글 & 홍보글 도우미
+            </button>
           </div>
-          <label className="block text-sm text-slate-500">
-            <span className="sr-only">보호자 이름 검색</span>
-            <input
-              value={query}
-              maxLength={40}
-              onChange={(event) => setQuery(event.target.value.slice(0, 40))}
-              placeholder="보호자 이름 검색"
-              className="min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-[#0F172A] outline-none ring-[#0D9488] focus:ring-2 lg:w-64"
-            />
-          </label>
+          {showingAssistant ? null : (
+            <label className="block text-sm text-slate-500">
+              <span className="sr-only">보호자 이름 검색</span>
+              <input
+                value={query}
+                maxLength={40}
+                onChange={(event) => setQuery(event.target.value.slice(0, 40))}
+                placeholder="보호자 이름 검색"
+                className="min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-[#0F172A] outline-none ring-[#0D9488] focus:ring-2 lg:w-64"
+              />
+            </label>
+          )}
         </div>
-        <p className="text-sm text-slate-500">목록은 30초마다 다시 불러옵니다. 엑셀은 지금 보이는 목록만 받습니다.</p>
-        {error ? <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
-        {rows === null ? (
-          <p className="rounded-2xl bg-white px-5 py-10 text-sm text-slate-500 shadow-[0_8px_30px_rgba(15,23,42,0.06)]">시트 데이터를 불러오는 중입니다.</p>
+        {showingAssistant ? (
+          <ReviewAssistant />
         ) : (
-          <ConsultationWorkspace items={visible} onStatus={(id, status) => void saveToSheet(id, { status })} onMemo={(id, memo) => void saveToSheet(id, { memo })} />
+          <>
+            <p className="text-sm text-slate-500">목록은 30초마다 다시 불러옵니다. 엑셀은 지금 보이는 목록만 받습니다.</p>
+            {error ? <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
+            {rows === null ? (
+              <p className="rounded-2xl bg-white px-5 py-10 text-sm text-slate-500 shadow-[0_8px_30px_rgba(15,23,42,0.06)]">시트 데이터를 불러오는 중입니다.</p>
+            ) : (
+              <ConsultationWorkspace items={visible} onStatus={(id, status) => void saveToSheet(id, { status })} onMemo={(id, memo) => void saveToSheet(id, { memo })} />
+            )}
+          </>
         )}
       </main>
       {toast ? (

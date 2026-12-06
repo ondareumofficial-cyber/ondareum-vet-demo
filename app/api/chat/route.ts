@@ -1,13 +1,11 @@
 import { ensureClosing, fallbackReply, planChat, type ChatTurn } from "@/lib/chat-engine";
+import { CHAT_RATE_LIMIT, CHAT_RATE_LIMIT_REPLY, CHAT_RATE_WINDOW_MS, CHAT_TOO_LONG_REPLY } from "@/lib/chat-policy";
+import { clientIpFrom } from "@/lib/client-ip";
+import { LIMITS } from "@/lib/constants";
 import { generateGeminiReply } from "@/lib/gemini";
-import { allowRequest } from "@/lib/rate-limit";
+import { takeRateLimit } from "@/lib/rate-limit";
 import { SHEET_ENDPOINT, parseSheetRows } from "@/lib/sheet";
 import { bookedHopeDatesOnly } from "@/lib/slots";
-
-function clientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || "local";
-}
 
 async function bookedHopeDates(): Promise<string[]> {
   const response = await fetch(SHEET_ENDPOINT, { cache: "no-store", redirect: "follow" });
@@ -18,8 +16,12 @@ async function bookedHopeDates(): Promise<string[]> {
 }
 
 export async function POST(request: Request) {
-  if (!allowRequest(clientIp(request), Date.now())) {
-    return Response.json({ reply: "문의가 잠시 몰렸습니다. 10초 정도 뒤에 다시 보내 주세요.", acceptedSlot: null }, { status: 429 });
+  const limit = takeRateLimit("chat", clientIpFrom(request), Date.now(), CHAT_RATE_LIMIT, CHAT_RATE_WINDOW_MS);
+  if (!limit.allowed) {
+    return Response.json(
+      { reply: CHAT_RATE_LIMIT_REPLY, acceptedSlot: null },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    );
   }
   let body: { messages?: ChatTurn[] };
   try {
@@ -35,10 +37,10 @@ export async function POST(request: Request) {
   if (!latestRaw || latestRaw.content.trim().length === 0) {
     return Response.json({ reply: "문의 내용을 입력해 주세요.", acceptedSlot: null }, { status: 400 });
   }
-  if (latestRaw.content.length > 500) {
-    return Response.json({ reply: "문의는 500자 이내로 보내 주세요.", acceptedSlot: null }, { status: 400 });
+  if (latestRaw.content.length > LIMITS.message) {
+    return Response.json({ reply: CHAT_TOO_LONG_REPLY, acceptedSlot: null }, { status: 400 });
   }
-  const safeMessages = parsed.map((message) => ({ role: message.role, content: message.content.slice(0, 500) }));
+  const safeMessages = parsed.map((message) => ({ role: message.role, content: message.content.slice(0, LIMITS.message) }));
 
   let booked: string[] = [];
   try {

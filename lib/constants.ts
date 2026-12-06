@@ -16,7 +16,8 @@ export const ADMIN_AUTH_VALUE = "ok";
 export const DATA_EVENT = "ondareum:data";
 
 export const LIMITS = {
-  message: 500,
+  message: 300,
+  assistantInput: 500,
   reply: 2000,
   summary: 120,
   name: 30,

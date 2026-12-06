@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useChatSessionId, useClientReady, useConsultations } from "@/components/use-store";
 import { applyUserMessage, createEmptyConsultation } from "@/lib/chatbot";
+import { CHAT_RATE_LIMIT_REPLY } from "@/lib/chat-policy";
 import { LIMITS, QUICK_QUESTIONS, WELCOME_MESSAGE } from "@/lib/constants";
+import { showAdminLink } from "@/lib/demo-mode";
 import { containsSensitiveData, SENSITIVE_WARNING } from "@/lib/sensitive";
 import { buildVetReservationPayload, shouldSubmitConsultation } from "@/lib/sheet";
 import { markConsultationSent, markSubmissionAttempt, submissionWaitMs, wasConsultationSent } from "@/lib/sheet-store";
@@ -107,7 +109,8 @@ export function ChatPage() {
         body: JSON.stringify({ messages: history }),
       });
       const payload = (await response.json().catch(() => null)) as { reply?: string; acceptedSlot?: string | null; blocked?: boolean } | null;
-      if (payload?.reply) reply = payload.reply;
+      if (response.status === 429) reply = payload?.reply || CHAT_RATE_LIMIT_REPLY;
+      else if (payload?.reply) reply = payload.reply;
       if (payload?.acceptedSlot) acceptedSlot = payload.acceptedSlot;
       if (payload?.blocked) {
         setHiddenId(null);
@@ -254,6 +257,9 @@ export function ChatPage() {
               보내기
             </button>
           </form>
+          <p className="mt-2 text-right text-xs text-slate-400">
+            {draft.length}/{LIMITS.message}
+          </p>
           {error ? <p className="mt-2 text-xs text-rose-600">{error}</p> : null}
           {sheetNotice ? (
             <div className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-950 ring-1 ring-emerald-200">
@@ -277,9 +283,11 @@ export function ChatPage() {
           ) : null}
           <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
             <p>본 화면은 병원 안내 데모입니다. 응급이면 바로 전화해 주세요.</p>
-            <Link href="/admin" className="shrink-0 font-medium text-emerald-700 underline-offset-2 hover:underline">
-              관리자 페이지
-            </Link>
+            {showAdminLink() ? (
+              <Link href="/admin" className="shrink-0 font-medium text-emerald-700 underline-offset-2 hover:underline">
+                관리자 페이지
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>

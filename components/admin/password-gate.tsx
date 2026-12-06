@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { ADMIN_PASSWORD } from "@/lib/constants";
+import { demoPasswordHint } from "@/lib/demo-mode";
 import { getClock, getServerClock, lockRemainingMs, nextLockState, normalizeLock, subscribeClock, type LockState } from "@/lib/lockout";
 import { readLockRaw, writeLockRaw } from "@/lib/sheet-store";
 
@@ -57,7 +58,7 @@ export function PasswordGate({ onSuccess }: { onSuccess: () => void }) {
       >
         <p className="text-sm font-medium text-[#0D9488]">온다름 AI 실장</p>
         <h1 className="mt-2 text-2xl font-semibold text-[#0F172A]">원장 관리자 로그인</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-500">데모 비밀번호는 1234입니다. 5회 실패하면 5분간 잠깁니다.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-500">{demoPasswordHint() ?? "5회 실패하면 5분간 잠깁니다."}</p>
         <label htmlFor="admin-password" className="mt-6 block text-sm font-medium text-slate-700">
           비밀번호
         </label>

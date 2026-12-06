@@ -1,4 +1,4 @@
-export async function generateGeminiReply(system: string, user: string): Promise<string> {
+export async function generateGeminiReply(system: string, user: string, json = false): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("missing-key");
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
@@ -11,7 +11,7 @@ export async function generateGeminiReply(system: string, user: string): Promise
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature: 0.4, maxOutputTokens: 900 },
+      generationConfig: { temperature: 0.4, maxOutputTokens: 900, ...(json ? { responseMimeType: "application/json" } : {}) },
     }),
     signal: AbortSignal.timeout(12_000),
   });

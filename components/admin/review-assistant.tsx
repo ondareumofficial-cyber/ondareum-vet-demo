@@ -77,7 +77,7 @@ export function ReviewAssistant() {
       });
       const payload: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        const message = payload && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string" ? (payload as { error: string }).error : "글을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.";
+        const message = payload && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string" ? (payload as { error: string }).error : "다시 시도해 주세요.";
         setError(message);
         return;
       }
@@ -88,7 +88,7 @@ export function ReviewAssistant() {
       }
       setResult(next);
     } catch {
-      setError("글을 만들지 못했습니다. 네트워크를 확인해 주세요.");
+      setError("요청을 보내지 못했습니다. 네트워크를 확인해 주세요.");
     } finally {
       setLoading(false);
     }

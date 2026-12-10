@@ -1,4 +1,5 @@
-import { ensureClosing, fallbackReply, planChat, type ChatTurn } from "@/lib/chat-engine";
+import { ensureClosing, planChat, type ChatTurn } from "@/lib/chat-engine";
+import { buildSmartChatReply } from "@/lib/smart-fallback";
 import { CHAT_RATE_LIMIT, CHAT_RATE_LIMIT_REPLY, CHAT_RATE_WINDOW_MS, CHAT_TOO_LONG_REPLY } from "@/lib/chat-policy";
 import { clientIpFrom } from "@/lib/client-ip";
 import { LIMITS } from "@/lib/constants";
@@ -56,6 +57,6 @@ export async function POST(request: Request) {
     const generated = await generateGeminiReply(plan.system ?? "", plan.user ?? "");
     return Response.json({ reply: ensureClosing(generated, Boolean(plan.scheduling)), acceptedSlot: null, blocked: false });
   } catch {
-    return Response.json({ reply: fallbackReply(plan), acceptedSlot: null, blocked: false });
+    return Response.json({ reply: buildSmartChatReply(latestRaw.content, new Date(), booked), acceptedSlot: null, blocked: false });
   }
 }

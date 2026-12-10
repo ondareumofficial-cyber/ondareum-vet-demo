@@ -222,7 +222,7 @@ export function buildVetReservationPayload(item: Consultation): VetReservationPa
 
 function splitSummary(summary: string): { phone: string; pet: string; request: string } {
   const body = summary.replace(`[${VET_TYPE}]`, "").trim();
-  const phone = body.match(/전화\s*(01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}|미입력)/)?.[1] ?? "미입력";
+  const phone = body.match(/전화\s*(01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}|미입력|방문접수)/)?.[1] ?? "미입력";
   const petMatch = body.match(/\/\s*([^/]+?)\s*\//);
   const pet = petMatch?.[1]?.trim() || "미입력";
   const request = body.split("/").slice(2).join("/").trim() || body;

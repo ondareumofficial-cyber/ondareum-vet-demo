@@ -5,7 +5,8 @@ import { POST as chatPost } from "../app/api/chat/route.ts";
 import { ASSISTANT_REFUSAL, SAFE_CLINIC_COPY, parseAssistantResult } from "../lib/assistant.ts";
 import { CHAT_RATE_LIMIT, CHAT_RATE_LIMIT_REPLY, CHAT_RATE_WINDOW_MS, CHAT_TOO_LONG_REPLY } from "../lib/chat-policy.ts";
 import { LIMITS } from "../lib/constants.ts";
-import { DEMO_PASSWORD_HINT, demoPasswordHint, showAdminLink } from "../lib/demo-mode.ts";
+import { signSession } from "../lib/admin-session.ts";
+import { showAdminLink } from "../lib/demo-mode.ts";
 import { resetRateLimit, takeRateLimit } from "../lib/rate-limit.ts";
 import { SENSITIVE_WARNING } from "../lib/sensitive.ts";
 
@@ -20,7 +21,11 @@ function chatRequest(content: string, ip: string, header = "x-forwarded-for") {
 function assistantRequest(text: string, ip: string) {
   return new Request("http://local/api/assistant", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-real-ip": ip },
+    headers: {
+      "content-type": "application/json",
+      "x-real-ip": ip,
+      cookie: `ondareum_admin=${encodeURIComponent(signSession("staff"))}`,
+    },
     body: JSON.stringify({ text }),
   });
 }
@@ -30,13 +35,10 @@ test("demo mode stays on unless the flag is exactly false", () => {
   try {
     delete process.env.NEXT_PUBLIC_DEMO_MODE;
     assert.equal(showAdminLink(), true);
-    assert.equal(demoPasswordHint(), DEMO_PASSWORD_HINT);
     process.env.NEXT_PUBLIC_DEMO_MODE = "true";
     assert.equal(showAdminLink(), true);
-    assert.equal(demoPasswordHint(), DEMO_PASSWORD_HINT);
     process.env.NEXT_PUBLIC_DEMO_MODE = "false";
     assert.equal(showAdminLink(), false);
-    assert.equal(demoPasswordHint(), null);
     process.env.NEXT_PUBLIC_DEMO_MODE = "FALSE";
     assert.equal(showAdminLink(), true);
   } finally {
@@ -152,7 +154,10 @@ test("assistant parses Gemini JSON and refuses unsafe input", async () => {
 
     replyWith("모델이 JSON을 주지 않았습니다");
     const invalid = await assistantPost(assistantRequest("토요일 오전", "203.0.113.45"));
-    assert.equal(invalid.status, 502);
+    assert.equal(invalid.status, 200);
+    const fallback = (await invalid.json()) as { replies: string[]; promo: string };
+    assert.equal(fallback.replies.length, 2);
+    assert.match(fallback.promo, /#/);
     assert.equal(parseAssistantResult("모델이 JSON을 주지 않았습니다"), null);
   } finally {
     globalThis.fetch = original;

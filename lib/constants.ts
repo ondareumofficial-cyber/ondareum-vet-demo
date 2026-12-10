@@ -2,8 +2,6 @@ import type { HospitalSettings } from "./types";
 
 export const EMPTY_FIELD = "미입력";
 
-export const ADMIN_PASSWORD = "1234";
-
 export const STORAGE_KEYS = {
   consultations: "ondareum.consultations.v1",
   hospital: "ondareum.hospital.v1",

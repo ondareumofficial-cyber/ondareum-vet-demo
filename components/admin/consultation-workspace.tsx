@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { LIMITS } from "@/lib/constants";
 import { formatDateTime, formatParty } from "@/lib/format";
+import { classifyInquiry, tagClass } from "@/lib/inquiry";
 import { cycleSheetStatus, phoneCallHref, visitBadgeLabel, type AdminRecord } from "@/lib/sheet";
 
 function statusClass(status: string): string {
@@ -45,6 +46,7 @@ export function ConsultationWorkspace({
           <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto lg:max-h-[calc(100dvh-16rem)]">
             {items.map((item) => {
               const active = selected?.id === item.id;
+              const tag = classifyInquiry(`${item.inquirySummary} ${item.memo}`, item.preferredDate);
               return (
                 <li key={item.id}>
                   <div
@@ -58,7 +60,10 @@ export function ConsultationWorkspace({
                         </span>
                         <span className="shrink-0 text-[11px] text-slate-400">{formatDateTime(item.createdAt)}</span>
                       </span>
-                      <span className="mt-1 block truncate text-sm text-slate-600">{item.inquirySummary}</span>
+                      <span className="mt-1 flex items-center gap-2">
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tagClass(tag)}`}>{tag}</span>
+                        <span className="truncate text-sm text-slate-600">{item.inquirySummary}</span>
+                      </span>
                       <span className="mt-1 block text-xs text-slate-400">희망일 {item.preferredDate}</span>
                     </button>
                     <CallButton phone={item.phone} summary={item.inquirySummary} />

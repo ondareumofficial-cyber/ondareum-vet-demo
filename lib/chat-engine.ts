@@ -110,7 +110,7 @@ export function ensureClosing(reply: string, scheduling: boolean): string {
 
 export function fallbackReply(plan: EnginePlan): string {
   if (plan.scheduling) return formatSlotReply(plan.freeSlots ?? []);
-  return FALLBACK_REPLY;
+  return "편하신 날짜를 말씀해 주시면 빈 시간을 찾아 예약을 도와드리겠습니다. 평일 09:30~19:00, 토요일 09:30~16:00, 점심시간 13:00~14:00, 일요일·공휴일은 휴무입니다.";
 }
 
 export function promptHasPatientPii(prompt: string, rows: Array<Record<string, string | undefined>>): boolean {

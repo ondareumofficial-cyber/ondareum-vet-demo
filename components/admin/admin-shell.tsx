@@ -2,19 +2,24 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BriefingCard } from "@/components/admin/briefing-card";
 import { ConsultationWorkspace } from "@/components/admin/consultation-workspace";
+import { QuickEntryBar } from "@/components/admin/quick-entry";
 import { ReviewAssistant } from "@/components/admin/review-assistant";
 import { HospitalForm } from "@/components/admin/hospital-form";
 import { PasswordGate } from "@/components/admin/password-gate";
-import { useAdminAuthed, useClientReady } from "@/components/use-store";
+import { useClientReady } from "@/components/use-store";
+import { canDownloadCsv, roleLabel, type AdminRole } from "@/lib/admin-role";
 import { downloadCsv, tableToCsv } from "@/lib/csv";
 import { fileStamp, formatDateTime, formatParty } from "@/lib/format";
 import { buildSheetUpdatePayload, isSheetWriteOk, isVetReservation, parseSheetRows, toAdminRecord, type AdminRecord } from "@/lib/sheet";
-import { loadConsultations, writeAdminAuthed } from "@/lib/storage";
+import { loadConsultations } from "@/lib/storage";
 
 export function AdminShell() {
   const mounted = useClientReady();
-  const authed = useAdminAuthed();
+  const [role, setRole] = useState<AdminRole | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loginHint, setLoginHint] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [rows, setRows] = useState<AdminRecord[] | null>(null);
   const [error, setError] = useState("");
@@ -61,7 +66,27 @@ export function AdminShell() {
   }, []);
 
   useEffect(() => {
-    if (!authed) return;
+    let active = true;
+    void fetch("/api/admin-auth", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((payload: { authenticated?: boolean; role?: AdminRole; hint?: string | null }) => {
+        if (!active) return;
+        setLoginHint(typeof payload.hint === "string" ? payload.hint : null);
+        setRole(payload.authenticated && (payload.role === "director" || payload.role === "staff") ? payload.role : null);
+      })
+      .catch(() => {
+        if (active) setRole(null);
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!role) return;
     let active = true;
     const run = () => {
       if (active) void load();
@@ -73,7 +98,7 @@ export function AdminShell() {
       window.clearInterval(timer);
       window.clearTimeout(kickoff);
     };
-  }, [authed, load]);
+  }, [role, load]);
 
   function applyLocal(id: string, patch: { status?: string; memo?: string }) {
     setRows((current) => (current ? current.map((row) => (row.id === id ? { ...row, ...patch } : row)) : current));
@@ -125,7 +150,7 @@ export function AdminShell() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  if (!mounted) {
+  if (!mounted || !authReady) {
     return (
       <div className="min-h-dvh bg-[#F8FAFC]">
         <p className="px-4 py-8 text-sm text-slate-500">관리 화면을 준비하고 있습니다.</p>
@@ -133,15 +158,11 @@ export function AdminShell() {
     );
   }
 
-  if (!authed) {
-    return (
-      <PasswordGate
-        onSuccess={() => {
-          writeAdminAuthed(true);
-        }}
-      />
-    );
+  if (!role) {
+    return <PasswordGate hint={loginHint} onSuccess={setRole} />;
   }
+
+  const csvAllowed = canDownloadCsv(role);
 
   const list = rows ?? [];
   const waiting = list.filter((item) => item.status === "대기").length;
@@ -164,7 +185,7 @@ export function AdminShell() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F172A] text-sm font-bold text-white">온</span>
             <div className="min-w-0">
               <p className="truncate text-base font-semibold">온다름 AI 실장</p>
-              <p className="truncate text-xs text-slate-500">클리닉 운영 콘솔</p>
+              <p className="truncate text-xs text-slate-500">클리닉 운영 콘솔 · {roleLabel(role)}</p>
             </div>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -182,30 +203,47 @@ export function AdminShell() {
             >
               {refreshing ? "새로고침 중" : "새로고침"}
             </button>
-            <button type="button" onClick={() => writeAdminAuthed(false)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <span className="rounded-full bg-[#F0FDFA] px-3 py-1 text-xs font-semibold text-[#0F766E]">{roleLabel(role)}</span>
+            <button
+              type="button"
+              onClick={() => {
+                void fetch("/api/admin-auth", { method: "DELETE" }).finally(() => setRole(null));
+              }}
+              className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
               로그아웃
             </button>
             <button
               type="button"
-              onClick={() =>
+              disabled={!csvAllowed}
+              onClick={() => {
+                if (!canDownloadCsv(role)) return;
                 downloadCsv(
                   `온다름동물병원_상담내역_${fileStamp()}.csv`,
                   tableToCsv(
                     ["접수 시간", "보호자/반려동물명", "연락처", "문의 내용 요약", "희망 예약일", "상태", "방문횟수", "메모"],
                     visible.map((item) => [formatDateTime(item.createdAt), formatParty(item), item.phone, item.inquirySummary, item.preferredDate, item.status, item.visitCount == null ? "" : String(item.visitCount), item.memo]),
                   ),
-                )
-              }
-              title="현재 탭과 검색 결과만 받습니다"
-              className="rounded-xl bg-[#0D9488] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0F766E]"
+                );
+              }}
+              title={csvAllowed ? "현재 탭과 검색 결과만 받습니다" : "원장님 전용"}
+              className="rounded-xl bg-[#0D9488] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
             >
               엑셀(CSV) 다운로드
             </button>
+            {csvAllowed ? null : <span className="text-xs font-medium text-slate-500">원장님 전용</span>}
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 lg:px-6 lg:py-6">
+        <BriefingCard items={list} />
+        <QuickEntryBar
+          onSaved={(message) => {
+            setToast({ tone: "ok", text: message });
+            void load();
+          }}
+        />
         <section className="grid grid-cols-2 overflow-hidden rounded-2xl bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)] lg:grid-cols-4">
           <StatusCell label="전체 상담" value={rows === null ? "…" : String(list.length)} />
           <StatusCell label="대기" value={rows === null ? "…" : String(waiting)} />

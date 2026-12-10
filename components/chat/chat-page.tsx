@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useChatSessionId, useClientReady, useConsultations } from "@/components/use-store";
 import { applyUserMessage, createEmptyConsultation } from "@/lib/chatbot";
-import { CHAT_RATE_LIMIT_REPLY } from "@/lib/chat-policy";
+import { CHAT_OFFLINE_REPLY, CHAT_RATE_LIMIT_REPLY } from "@/lib/chat-policy";
 import { LIMITS, QUICK_QUESTIONS, WELCOME_MESSAGE } from "@/lib/constants";
 import { showAdminLink } from "@/lib/demo-mode";
 import { containsSensitiveData, SENSITIVE_WARNING } from "@/lib/sensitive";
@@ -100,7 +100,7 @@ export function ChatPage() {
 
   async function completeWithGemini(item: Consultation, previousPreferred: string) {
     const history = item.messages.slice(0, -1).map((message) => ({ role: message.role, content: message.content }));
-    let reply = "지금은 AI 상담 연결이 원활하지 않습니다. 진료 안내가 필요하시면 희망 날짜를 남겨 주시거나 병원으로 전화해 주세요.";
+    let reply = CHAT_OFFLINE_REPLY;
     let acceptedSlot: string | null = null;
     try {
       const response = await fetch("/api/chat", {
@@ -119,7 +119,7 @@ export function ChatPage() {
         return;
       }
     } catch {
-      reply = "지금은 AI 상담 연결이 원활하지 않습니다. 진료 안내가 필요하시면 희망 날짜를 남겨 주시거나 병원으로 전화해 주세요.";
+      reply = CHAT_OFFLINE_REPLY;
     }
     const next = {
       ...item,
@@ -177,6 +177,9 @@ export function ChatPage() {
               <p className="text-xs text-slate-500">대전 서구 둔산 · 병원 안내 데모</p>
             </div>
           </div>
+          <Link href="/info" className="inline-flex w-fit rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
+            공식 안내
+          </Link>
           <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
             <span className="relative flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />

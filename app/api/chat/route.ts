@@ -1,3 +1,4 @@
+import { resolveBizPreset } from "@/lib/biz-presets";
 import { ensureClosing, planChat, type ChatTurn } from "@/lib/chat-engine";
 import { buildSmartChatReply } from "@/lib/smart-fallback";
 import { CHAT_RATE_LIMIT, CHAT_RATE_LIMIT_REPLY, CHAT_RATE_WINDOW_MS, CHAT_TOO_LONG_REPLY } from "@/lib/chat-policy";
@@ -24,12 +25,13 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
     );
   }
-  let body: { messages?: ChatTurn[] };
+  let body: { messages?: ChatTurn[]; biz?: unknown };
   try {
-    body = (await request.json()) as { messages?: ChatTurn[] };
+    body = (await request.json()) as { messages?: ChatTurn[]; biz?: unknown };
   } catch {
     return Response.json({ reply: "문의 내용을 다시 입력해 주세요.", acceptedSlot: null }, { status: 400 });
   }
+  const preset = resolveBizPreset(body.biz);
   const messages = Array.isArray(body.messages) ? body.messages.slice(-8) : [];
   const parsed = messages.filter(
     (message) => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string",
@@ -49,14 +51,14 @@ export async function POST(request: Request) {
   } catch {
     booked = [];
   }
-  const plan = planChat({ messages: safeMessages, now: new Date(), bookedHopeDates: booked });
+  const plan = planChat({ messages: safeMessages, now: new Date(), bookedHopeDates: booked, biz: preset.key });
   if (plan.directReply) {
     return Response.json({ reply: plan.directReply, acceptedSlot: plan.acceptedSlot ?? null, blocked: plan.blocked ?? false });
   }
   try {
     const generated = await generateGeminiReply(plan.system ?? "", plan.user ?? "");
-    return Response.json({ reply: ensureClosing(generated, Boolean(plan.scheduling)), acceptedSlot: null, blocked: false });
+    return Response.json({ reply: ensureClosing(generated, Boolean(plan.scheduling), preset.closing), acceptedSlot: null, blocked: false });
   } catch {
-    return Response.json({ reply: buildSmartChatReply(latestRaw.content, new Date(), booked), acceptedSlot: null, blocked: false });
+    return Response.json({ reply: buildSmartChatReply(latestRaw.content, new Date(), booked, preset.key), acceptedSlot: null, blocked: false });
   }
 }

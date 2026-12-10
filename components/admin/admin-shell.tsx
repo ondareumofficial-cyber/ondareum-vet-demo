@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BriefingCard } from "@/components/admin/briefing-card";
 import { ConsultationWorkspace } from "@/components/admin/consultation-workspace";
+import { QrPosterModal } from "@/components/admin/qr-poster-modal";
 import { QuickEntryBar } from "@/components/admin/quick-entry";
+import { ReminderBoard } from "@/components/admin/reminder-board";
 import { ReviewAssistant } from "@/components/admin/review-assistant";
 import { HospitalForm } from "@/components/admin/hospital-form";
 import { PasswordGate } from "@/components/admin/password-gate";
@@ -25,7 +27,8 @@ export function AdminShell() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const [tab, setTab] = useState<"전체" | "대기" | "상담중" | "예약확정" | "방문완료" | "도우미">("전체");
+  const [tab, setTab] = useState<"전체" | "대기" | "상담중" | "예약확정" | "방문완료" | "도우미" | "문자">("전체");
+  const [qrOpen, setQrOpen] = useState(false);
   const [query, setQuery] = useState("");
   const rowsRef = useRef<AdminRecord[] | null>(null);
   const pendingRef = useRef<Map<string, { status: string; memo: string }>>(new Map());
@@ -171,8 +174,9 @@ export function AdminShell() {
   const visited = list.filter((item) => item.status === "방문완료").length;
   const needle = query.trim();
   const showingAssistant = tab === "도우미";
+  const showingReminders = tab === "문자";
   const visible = list.filter((item) => {
-    if (!showingAssistant && tab !== "전체" && item.status !== tab) return false;
+    if (!showingAssistant && !showingReminders && tab !== "전체" && item.status !== tab) return false;
     if (!needle) return true;
     return item.guardianName.includes(needle);
   });
@@ -194,6 +198,9 @@ export function AdminShell() {
             </Link>
             <button type="button" onClick={() => setSettingsOpen(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">
               병원 정보
+            </button>
+            <button type="button" onClick={() => setQrOpen(true)} className="rounded-xl border-2 border-[#0F172A] bg-white px-3 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#0F172A] hover:text-white">
+              예약 QR코드
             </button>
             <button
               type="button"
@@ -277,8 +284,15 @@ export function AdminShell() {
             >
               AI 리뷰 답글 & 홍보글 도우미
             </button>
+            <button
+              type="button"
+              onClick={() => setTab("문자")}
+              className={`min-h-11 rounded-full px-4 text-sm font-semibold ${tab === "문자" ? "bg-[#0F172A] text-white" : "bg-white text-slate-600 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"}`}
+            >
+              리마인드·케어 문자
+            </button>
           </div>
-          {showingAssistant ? null : (
+          {showingAssistant || showingReminders ? null : (
             <label className="block text-sm text-slate-500">
               <span className="sr-only">보호자 이름 검색</span>
               <input
@@ -293,6 +307,8 @@ export function AdminShell() {
         </div>
         {showingAssistant ? (
           <ReviewAssistant />
+        ) : showingReminders ? (
+          <ReminderBoard items={list} />
         ) : (
           <>
             <p className="text-sm text-slate-500">목록은 30초마다 다시 불러옵니다. 엑셀은 지금 보이는 목록만 받습니다.</p>
@@ -314,6 +330,7 @@ export function AdminShell() {
         </div>
       ) : null}
 
+      <QrPosterModal open={qrOpen} onClose={() => setQrOpen(false)} />
       {settingsOpen ? (
         <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[#0F172A]/40 p-4">
           <div className="my-8 w-full max-w-2xl">

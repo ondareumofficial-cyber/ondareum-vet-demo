@@ -177,7 +177,12 @@ export function ChatPage() {
               <p className="text-xs text-slate-500">대전 서구 둔산 · 병원 안내 데모</p>
             </div>
           </div>
-          <Link href="/info" className="inline-flex w-fit rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
+          <Link href="/info" className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 shadow-sm hover:border-emerald-500 hover:bg-emerald-100">
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="h-3.5 w-3.5 fill-none stroke-current stroke-2">
+              <path d="M7 3.5h7l5 5V20a1.5 1.5 0 0 1-1.5 1.5h-10.5A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z" />
+              <path d="M14 3.5V9h5.5" />
+              <path d="M8.5 13h7M8.5 17h7" />
+            </svg>
             공식 안내
           </Link>
           <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">

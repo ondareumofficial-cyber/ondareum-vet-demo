@@ -50,7 +50,11 @@ export function QuickEntryBar({ onSaved }: { onSaved: (message: string) => void 
           onChange={(event) => setText(event.target.value.slice(0, LIMITS.assistantInput))}
           className="min-h-11 flex-1 rounded-2xl border border-slate-200 px-4 text-sm outline-none ring-[#0D9488] focus:ring-2 disabled:bg-slate-50"
         />
-        <button type="submit" disabled={pending || text.trim().length === 0} className="min-h-11 rounded-2xl bg-[#0F172A] px-4 text-sm font-semibold text-white disabled:bg-slate-300">
+        <button
+          type="submit"
+          disabled={pending || text.trim().length === 0}
+          className="min-h-11 rounded-2xl border-2 border-[#0F172A] bg-white px-4 text-sm font-semibold text-[#0F172A] hover:bg-[#0F172A] hover:text-white disabled:cursor-not-allowed disabled:border-[#0F172A] disabled:bg-white disabled:text-[#0F172A] disabled:opacity-100"
+        >
           {pending ? "등록 중" : "시트에 등록"}
         </button>
       </div>

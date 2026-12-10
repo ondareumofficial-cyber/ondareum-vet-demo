@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useChatSessionId, useClientReady, useConsultations } from "@/components/use-store";
-import { applyUserMessage, createEmptyConsultation } from "@/lib/chatbot";
+import { applyUserMessage, consultationMatchesBiz, createEmptyConsultation } from "@/lib/chatbot";
 import { CHAT_OFFLINE_REPLY, CHAT_RATE_LIMIT_REPLY } from "@/lib/chat-policy";
-import { LIMITS, QUICK_QUESTIONS, WELCOME_MESSAGE } from "@/lib/constants";
+import { bizHref, resolveBizPreset } from "@/lib/biz-presets";
+import { LIMITS } from "@/lib/constants";
 import { showAdminLink } from "@/lib/demo-mode";
 import { containsSensitiveData, SENSITIVE_WARNING } from "@/lib/sensitive";
 import { buildVetReservationPayload, shouldSubmitConsultation } from "@/lib/sheet";
@@ -13,11 +14,13 @@ import { markConsultationSent, markSubmissionAttempt, submissionWaitMs, wasConsu
 import { getHospitalSnapshot, upsertConsultation, writeChatSessionId } from "@/lib/storage";
 import type { Consultation } from "@/lib/types";
 
-export function ChatPage() {
+export function ChatPage({ biz = "vet" }: { biz?: string }) {
+  const preset = resolveBizPreset(biz);
   const mounted = useClientReady();
   const sessionId = useChatSessionId();
   const items = useConsultations();
-  const record = sessionId ? (items.find((item) => item.id === sessionId) ?? null) : null;
+  const storedRecord = sessionId ? (items.find((item) => item.id === sessionId) ?? null) : null;
+  const record = storedRecord && consultationMatchesBiz(storedRecord.id, preset.key) ? storedRecord : null;
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState(false);
   const [hiddenId, setHiddenId] = useState<string | null>(null);
@@ -76,13 +79,13 @@ export function ChatPage() {
       const response = await fetch("/api/sheet", {
         method: "POST",
         headers: { "content-type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(buildVetReservationPayload(item)),
+        body: JSON.stringify(buildVetReservationPayload(item, preset.key)),
       });
       const payload: unknown = await response.json().catch(() => null);
       const saved = payload && typeof payload === "object" && (payload as { status?: string }).status === "saved";
       if (!response.ok || !saved) throw new Error("sheet");
       markConsultationSent(item.id);
-      setSheetNotice("접수가 완료되었습니다. 원장님 확인 후 빠르게 연락드리겠습니다");
+      setSheetNotice(preset.medical ? "접수가 완료되었습니다. 원장님 확인 후 빠르게 연락드리겠습니다" : "접수가 완료되었습니다. 확인 후 빠르게 연락드리겠습니다.");
       setSheetError("");
     } catch {
       setSheetNotice("");
@@ -106,7 +109,7 @@ export function ChatPage() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({ messages: history, biz: preset.key }),
       });
       const payload = (await response.json().catch(() => null)) as { reply?: string; acceptedSlot?: string | null; blocked?: boolean } | null;
       if (response.status === 429) reply = payload?.reply || CHAT_RATE_LIMIT_REPLY;
@@ -142,7 +145,7 @@ export function ChatPage() {
       setDraft("");
       return;
     }
-    const fresh = record ?? createEmptyConsultation();
+    const fresh = record ?? createEmptyConsultation(undefined, preset.key);
     const full = applyUserMessage(fresh, text, getHospitalSnapshot());
     const assistantId = full.messages.at(-1)?.id ?? null;
     setHiddenId(assistantId);
@@ -173,11 +176,11 @@ export function ChatPage() {
               온
             </span>
             <div>
-              <h1 className="text-base font-semibold leading-snug sm:text-lg">온다름 동물병원 24시 AI 상담 실장</h1>
-              <p className="text-xs text-slate-500">대전 서구 둔산 · 병원 안내 데모</p>
+              <h1 className="text-base font-semibold leading-snug sm:text-lg">{preset.name}</h1>
+              <p className="text-xs text-slate-500">{preset.subtitle}</p>
             </div>
           </div>
-          <Link href="/info" className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 shadow-sm hover:border-emerald-500 hover:bg-emerald-100">
+          <Link href={bizHref("/info", preset.key)} className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-400 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 shadow-sm hover:border-emerald-500 hover:bg-emerald-100">
             <svg viewBox="0 0 24 24" aria-hidden="true" className="h-3.5 w-3.5 fill-none stroke-current stroke-2">
               <path d="M7 3.5h7l5 5V20a1.5 1.5 0 0 1-1.5 1.5h-10.5A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z" />
               <path d="M14 3.5V9h5.5" />
@@ -197,7 +200,7 @@ export function ChatPage() {
 
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-hidden bg-white sm:my-4 sm:rounded-3xl sm:border sm:border-emerald-100 sm:shadow-sm">
         <div ref={scrollerRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-5" aria-live="polite">
-          <MessageBubble role="assistant" content={WELCOME_MESSAGE} />
+          <MessageBubble role="assistant" content={preset.welcome} />
           {messages.map((message) => (
             <MessageBubble key={message.id} role={message.role} content={message.content} />
           ))}
@@ -217,7 +220,7 @@ export function ChatPage() {
 
         <div className="sticky bottom-0 shrink-0 border-t border-slate-100 bg-white px-4 py-3">
           <div className="mb-3 flex flex-wrap gap-2">
-            {QUICK_QUESTIONS.map((question) => (
+            {preset.quickQuestions.map((question) => (
               <button
                 key={question}
                 type="button"

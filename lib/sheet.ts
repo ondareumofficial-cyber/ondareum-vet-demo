@@ -1,3 +1,4 @@
+import { resolveBizPreset } from "./biz-presets";
 import { EMPTY_FIELD } from "./constants";
 import type { ChatMessage, Consultation } from "./types";
 
@@ -196,7 +197,7 @@ export function shouldSubmitConsultation(item: Consultation): boolean {
   return item.preferredDate !== EMPTY_FIELD;
 }
 
-export function buildVetReservationPayload(item: Consultation): VetReservationPayload {
+export function buildVetReservationPayload(item: Consultation, biz?: string): VetReservationPayload {
   const phone = findPhone(item) || "미입력";
   const petName = item.petName !== EMPTY_FIELD ? item.petName : "미입력";
   const breed = item.petBreed !== EMPTY_FIELD ? item.petBreed : "";
@@ -204,7 +205,8 @@ export function buildVetReservationPayload(item: Consultation): VetReservationPa
   const request = item.inquirySummary.replace(/\s+/g, " ").slice(0, REQUEST_LIMIT);
   const name = (item.guardianName === EMPTY_FIELD ? "미입력" : item.guardianName).slice(0, 40);
   const hopeDate = (item.preferredDate === EMPTY_FIELD ? "상담 후 확정" : item.preferredDate).slice(0, 40);
-  const summary = `[${VET_TYPE}][${item.id}] 전화 ${phone} / ${pet} / ${request}`.slice(0, 500);
+  const bizKey = resolveBizPreset(biz).key;
+  const summary = `[${VET_TYPE}][${item.id}][biz:${bizKey}] 전화 ${phone} / ${pet} / ${request}`.slice(0, 500);
   return {
     type: VET_TYPE,
     id: item.id.slice(0, 80),

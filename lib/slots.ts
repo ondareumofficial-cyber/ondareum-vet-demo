@@ -97,23 +97,58 @@ function weekdayOf(year: number, month: number, day: number): number {
   return seoulParts(seoulInstant(year, month, day, 12, 0)).weekday;
 }
 
-function isClosedDay(year: number, month: number, day: number): boolean {
-  const weekday = weekdayOf(year, month, day);
-  if (weekday === 0) return true;
-  return CLOSED_DAYS.has(dateKey(year, month, day));
+export interface SlotHours {
+  openHour: number;
+  openMinute: number;
+  weekdayEnd: number;
+  saturdayEnd: number;
+  sundayEnd: number;
+  saturdayOpenHour?: number;
+  saturdayOpenMinute?: number;
+  sundayOpenHour?: number;
+  sundayOpenMinute?: number;
+  mondayEnd?: number;
+  closedWeekdays?: number[];
+  lunch: boolean;
+  lunchStartHour?: number;
+  holidays: boolean;
 }
 
-function slotTimes(weekday: number): Array<[number, number]> {
-  const endHour = weekday === 6 ? 16 : 19;
+export const VET_SLOT_HOURS: SlotHours = {
+  openHour: 9,
+  openMinute: 30,
+  weekdayEnd: 19,
+  saturdayEnd: 16,
+  sundayEnd: 0,
+  lunch: true,
+  holidays: true,
+};
+
+function isClosedDay(year: number, month: number, day: number, hours: SlotHours = VET_SLOT_HOURS): boolean {
+  const weekday = weekdayOf(year, month, day);
+  if (hours.closedWeekdays?.includes(weekday)) return true;
+  if (weekday === 0 && hours.sundayEnd <= 0) return true;
+  if (weekday === 1 && hours.mondayEnd === 0) return true;
+  if (weekday === 6 && hours.saturdayEnd <= 0) return true;
+  if (hours.holidays && CLOSED_DAYS.has(dateKey(year, month, day))) return true;
+  return false;
+}
+
+function slotTimes(weekday: number, hours: SlotHours = VET_SLOT_HOURS): Array<[number, number]> {
+  const endHour = weekday === 0 ? hours.sundayEnd : weekday === 1 && hours.mondayEnd != null ? hours.mondayEnd : weekday === 6 ? hours.saturdayEnd : hours.weekdayEnd;
+  if (endHour <= 0) return [];
+  const openHour = weekday === 0 && hours.sundayOpenHour != null ? hours.sundayOpenHour : weekday === 6 && hours.saturdayOpenHour != null ? hours.saturdayOpenHour : hours.openHour;
+  const openMinute = weekday === 0 && hours.sundayOpenMinute != null ? hours.sundayOpenMinute : weekday === 6 && hours.saturdayOpenMinute != null ? hours.saturdayOpenMinute : hours.openMinute;
+  const lunchStart = hours.lunchStartHour ?? 13;
   const slots: Array<[number, number]> = [];
-  let hour = 9;
-  let minute = 30;
+  let hour = openHour;
+  let minute = openMinute;
   while (hour < endHour || (hour === endHour && minute === 0)) {
     const nextMinute = minute + 30;
     const nextHour = hour + Math.floor(nextMinute / 60);
     const normalizedMinute = nextMinute % 60;
     if (nextHour > endHour || (nextHour === endHour && normalizedMinute > 0)) break;
-    const duringLunch = (hour === 13 && minute === 0) || (hour === 13 && minute === 30);
+    const duringLunch = hours.lunch && ((hour === lunchStart && minute === 0) || (hour === lunchStart && minute === 30));
     if (!duringLunch) slots.push([hour, minute]);
     hour = nextHour;
     minute = normalizedMinute;
@@ -176,14 +211,14 @@ function addDaysKey(key: string, days: number): string {
   return dateKey(parts.year, parts.month, parts.day);
 }
 
-export function listCandidateSlots(range: DateRange, now: Date): string[] {
+export function listCandidateSlots(range: DateRange, now: Date, hours: SlotHours = VET_SLOT_HOURS): string[] {
   const slots: string[] = [];
   let cursor = range.startKey;
   let guard = 0;
   while (cursor <= range.endKey && guard < 40) {
     const [year, month, day] = cursor.split("-").map(Number);
-    if (!isClosedDay(year, month, day)) {
-      for (const [hour, minute] of slotTimes(weekdayOf(year, month, day))) {
+    if (!isClosedDay(year, month, day, hours)) {
+      for (const [hour, minute] of slotTimes(weekdayOf(year, month, day), hours)) {
         const instant = seoulInstant(year, month, day, hour, minute);
         if (instant.getTime() > now.getTime()) slots.push(formatSlot(year, month, day, hour, minute));
       }
@@ -220,8 +255,8 @@ export function blockedByBookings(slots: string[], hopeDates: string[]): Set<str
   return blocked;
 }
 
-export function listFreeSlots(range: DateRange, now: Date, hopeDates: string[]): string[] {
-  const candidates = listCandidateSlots(range, now);
+export function listFreeSlots(range: DateRange, now: Date, hopeDates: string[], hours: SlotHours = VET_SLOT_HOURS): string[] {
+  const candidates = listCandidateSlots(range, now, hours);
   const blocked = blockedByBookings(candidates, hopeDates);
   return candidates.filter((slot) => !blocked.has(slot));
 }
@@ -251,13 +286,13 @@ export function pickRelaxedSlots(slots: string[], count = 3): string[] {
   return picked.slice(0, count);
 }
 
-export function formatSlotReply(slots: string[]): string {
+export function formatSlotReply(slots: string[], closing = RECOMMENDATION_CLOSING): string {
   const picked = pickRelaxedSlots(slots);
   if (picked.length === 0) {
-    return `말씀하신 기간에는 예약 가능한 시간이 없습니다. ${RECOMMENDATION_CLOSING}`;
+    return `말씀하신 기간에는 예약 가능한 시간이 없습니다. ${closing}`;
   }
   const lines = picked.map((slot, index) => `${index + 1}. ${slot}`);
-  return `예약이 비교적 여유로운 시간으로 아래를 추천드립니다.\n${lines.join("\n")}\n\n${RECOMMENDATION_CLOSING}`;
+  return `예약이 비교적 여유로운 시간으로 아래를 추천드립니다.\n${lines.join("\n")}\n\n${closing}`;
 }
 
 export function matchChosenSlot(text: string, freeSlots: string[]): { accepted: string | null; explicit: boolean } {

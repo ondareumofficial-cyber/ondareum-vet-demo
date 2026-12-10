@@ -1,3 +1,4 @@
+import { resolveBizPreset } from "./biz-presets";
 import { EMPTY_FIELD, LIMITS } from "./constants";
 import { extractGuardian, extractPet, extractPreferredDate } from "./extract";
 import type { AwaitingField, ChatMessage, Consultation, HospitalSettings } from "./types";
@@ -13,9 +14,16 @@ type Intent =
   | "booking"
   | "fallback";
 
-export function createEmptyConsultation(now = new Date()): Consultation {
+export function consultationMatchesBiz(id: string, biz: string): boolean {
+  const key = resolveBizPreset(biz).key;
+  if (id.startsWith(`chat-${key}-`)) return true;
+  return key === "vet" && /^chat-[0-9a-f]{8}-/i.test(id);
+}
+
+export function createEmptyConsultation(now = new Date(), biz = "vet"): Consultation {
+  const key = resolveBizPreset(biz).key;
   return {
-    id: `chat-${crypto.randomUUID()}`,
+    id: `chat-${key}-${crypto.randomUUID()}`,
     createdAt: now.toISOString(),
     guardianName: EMPTY_FIELD,
     petName: EMPTY_FIELD,

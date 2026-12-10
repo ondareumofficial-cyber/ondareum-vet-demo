@@ -8,7 +8,7 @@ import { POST as assistantPost } from "../app/api/assistant/route.ts";
 import { POST as chatPost } from "../app/api/chat/route.ts";
 import { GET as sheetGet, POST as sheetPost } from "../app/api/sheet/route.ts";
 import { DEMO_LOGIN_HINT, demoLoginHint } from "../lib/admin-hint.ts";
-import { canDownloadCsv } from "../lib/admin-role.ts";
+import { canDownloadCsv, consoleSubtitle, DIRECTOR_ONLY_LABEL, roleLabel } from "../lib/admin-role.ts";
 import { resetAdminLockout, signSession } from "../lib/admin-session.ts";
 import { clinicStructuredData } from "../lib/clinic-info.ts";
 import { classifyInquiry } from "../lib/inquiry.ts";
@@ -70,6 +70,11 @@ test("admin auth separates director and staff and keeps passwords off the client
     assert.equal(source.includes("ADMIN_PASSWORD"), false);
     assert.equal(canDownloadCsv("director"), true);
     assert.equal(canDownloadCsv("staff"), false);
+    assert.equal(DEMO_LOGIN_HINT, "대표님·원장님: 1234 / 직원: 0000");
+    assert.equal(consoleSubtitle("director"), "매장 통합 운영 콘솔 · 대표님/원장님");
+    assert.equal(consoleSubtitle("staff"), "매장 통합 운영 콘솔 · 데스크 직원");
+    assert.equal(roleLabel("director"), "대표님/원장님");
+    assert.equal(DIRECTOR_ONLY_LABEL, "대표님·원장님 전용");
   } finally {
     if (previousDemo === undefined) delete process.env.NEXT_PUBLIC_DEMO_MODE;
     else process.env.NEXT_PUBLIC_DEMO_MODE = previousDemo;

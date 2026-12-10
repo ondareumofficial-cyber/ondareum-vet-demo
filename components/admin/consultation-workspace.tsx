@@ -41,7 +41,7 @@ export function ConsultationWorkspace({
           <p className="text-xs text-slate-500">{items.length}건</p>
         </div>
         {items.length === 0 ? (
-          <p className="px-5 py-12 text-center text-sm text-slate-500">시트에서 불러온 동물병원 접수가 없습니다.</p>
+          <p className="px-5 py-12 text-center text-sm text-slate-500">시트에서 불러온 매장 접수가 없습니다.</p>
         ) : (
           <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto lg:max-h-[calc(100dvh-16rem)]">
             {items.map((item) => {

@@ -10,7 +10,7 @@ export const ASSISTANT_TOO_LONG_REPLY = `내용은 ${ASSISTANT_INPUT_LIMIT}자 �
 export const ASSISTANT_REFUSAL = "요청을 처리할 수 없습니다. 리뷰 내용이나 소식 키워드만 입력해 주세요.";
 export const ASSISTANT_RATE_REPLY = "요청이 잠시 많습니다. 1분 정도 뒤에 다시 시도해 주세요.";
 export const ASSISTANT_ERROR_REPLY = "글을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.";
-export const SAFE_CLINIC_COPY = "방문해 주셔서 감사합니다. 자세한 안내는 진료실에서 원장님께 말씀드리겠습니다.";
+export const SAFE_CLINIC_COPY = "방문해 주셔서 감사합니다. 자세한 안내는 상담에서 안내해 드립니다.";
 
 const UNSAFE_CLAIM = /진단|처방|복용|투약|용량|\d+\s*mg/i;
 

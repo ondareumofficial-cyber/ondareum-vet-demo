@@ -11,7 +11,7 @@ import { ReviewAssistant } from "@/components/admin/review-assistant";
 import { HospitalForm } from "@/components/admin/hospital-form";
 import { PasswordGate } from "@/components/admin/password-gate";
 import { useClientReady } from "@/components/use-store";
-import { canDownloadCsv, roleLabel, type AdminRole } from "@/lib/admin-role";
+import { canDownloadCsv, consoleSubtitle, DIRECTOR_ONLY_LABEL, roleLabel, type AdminRole } from "@/lib/admin-role";
 import { downloadCsv, tableToCsv } from "@/lib/csv";
 import { fileStamp, formatDateTime, formatParty } from "@/lib/format";
 import { buildSheetUpdatePayload, isSheetWriteOk, isVetReservation, parseSheetRows, toAdminRecord, type AdminRecord } from "@/lib/sheet";
@@ -189,7 +189,7 @@ export function AdminShell() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F172A] text-sm font-bold text-white">온</span>
             <div className="min-w-0">
               <p className="truncate text-base font-semibold">온다름 AI 실장</p>
-              <p className="truncate text-xs text-slate-500">클리닉 운영 콘솔 · {roleLabel(role)}</p>
+              <p className="truncate text-xs text-slate-500">{consoleSubtitle(role)}</p>
             </div>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -226,19 +226,19 @@ export function AdminShell() {
               onClick={() => {
                 if (!canDownloadCsv(role)) return;
                 downloadCsv(
-                  `온다름동물병원_상담내역_${fileStamp()}.csv`,
+                  `온다름_상담내역_${fileStamp()}.csv`,
                   tableToCsv(
                     ["접수 시간", "보호자/반려동물명", "연락처", "문의 내용 요약", "희망 예약일", "상태", "방문횟수", "메모"],
                     visible.map((item) => [formatDateTime(item.createdAt), formatParty(item), item.phone, item.inquirySummary, item.preferredDate, item.status, item.visitCount == null ? "" : String(item.visitCount), item.memo]),
                   ),
                 );
               }}
-              title={csvAllowed ? "현재 탭과 검색 결과만 받습니다" : "원장님 전용"}
+              title={csvAllowed ? "현재 탭과 검색 결과만 받습니다" : DIRECTOR_ONLY_LABEL}
               className="rounded-xl bg-[#0D9488] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
             >
               엑셀(CSV) 다운로드
             </button>
-            {csvAllowed ? null : <span className="text-xs font-medium text-slate-500">원장님 전용</span>}
+            {csvAllowed ? null : <span className="text-xs font-medium text-slate-500">{DIRECTOR_ONLY_LABEL}</span>}
           </div>
         </div>
       </header>

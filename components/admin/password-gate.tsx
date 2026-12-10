@@ -35,10 +35,10 @@ export function PasswordGate({ hint, onSuccess }: { hint: string | null; onSucce
         }}
       >
         <p className="text-sm font-medium text-[#0D9488]">온다름 AI 실장</p>
-        <h1 className="mt-2 text-2xl font-semibold text-[#0F172A]">원장 관리자 로그인</h1>
+        <h1 className="mt-2 text-2xl font-semibold text-[#0F172A]">매장 관리자 로그인</h1>
         {hint ? <p className="mt-2 text-sm leading-6 text-slate-500">{hint}</p> : <p className="mt-2 text-sm leading-6 text-slate-500">5회 실패하면 5분간 잠깁니다.</p>}
         <label htmlFor="admin-password" className="mt-6 block text-sm font-medium text-slate-700">
-          비밀번호
+          대표님·원장님 비밀번호
         </label>
         <input
           id="admin-password"

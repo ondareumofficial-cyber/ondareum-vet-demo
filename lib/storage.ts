@@ -46,7 +46,7 @@ function sanitizeMessage(value: unknown): ChatMessage | null {
   const id = asOptionalText(value.id, 80);
   if (!/^[A-Za-z0-9_-]{4,80}$/.test(id)) return null;
   if (value.role !== "user" && value.role !== "assistant") return null;
-  const content = asOptionalText(value.content, LIMITS.message);
+  const content = asOptionalText(value.content, value.role === "assistant" ? LIMITS.reply : LIMITS.message);
   if (!content) return null;
   const createdAt = asOptionalText(value.createdAt, 40);
   if (Number.isNaN(new Date(createdAt).getTime())) return null;

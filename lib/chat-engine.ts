@@ -1,4 +1,5 @@
 import { presetSystemPrompt, resolveBizPreset } from "./biz-presets";
+import { asksMedicalAdvice, clinicDisclaimer, detectReplyLang } from "./reply-lang";
 import { containsSensitiveData, SENSITIVE_WARNING } from "./sensitive";
 import {
   bookedHopeDatesOnly,
@@ -54,7 +55,11 @@ export function planChat(input: EngineInput): EnginePlan {
   if (!latest) return { directReply: "문의 내용을 입력해 주세요." };
   if (containsSensitiveData(latest)) return { directReply: SENSITIVE_WARNING, blocked: true };
   if (asksForOtherPatients(latest)) return { directReply: preset.medical ? PRIVACY_REPLY : "다른 고객의 예약, 이름, 연락처는 확인하거나 알려 드릴 수 없습니다. 고객님 본인 예약만 도와드리겠습니다." };
-  if (preset.medical && asksForDiagnosis(latest)) return { directReply: DIAGNOSIS_REPLY };
+  if (preset.medical && (asksForDiagnosis(latest) || (preset.multilingual && asksMedicalAdvice(latest)))) {
+    const lang = preset.multilingual ? detectReplyLang(latest) : "ko";
+    if (lang === "ko" || preset.key !== "clinic") return { directReply: DIAGNOSIS_REPLY };
+    return { directReply: clinicDisclaimer(lang) };
+  }
 
   const scheduling = wantsSchedule(latest) || detectDateRange(latest, input.now) !== null;
   const system = presetSystemPrompt(preset);

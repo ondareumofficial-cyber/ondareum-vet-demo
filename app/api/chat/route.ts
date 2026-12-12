@@ -1,4 +1,5 @@
 import { resolveBizPreset } from "@/lib/biz-presets";
+import { detectReplyLang, localizedFacts } from "@/lib/reply-lang";
 import { ensureClosing, planChat, type ChatTurn } from "@/lib/chat-engine";
 import { buildSmartChatReply } from "@/lib/smart-fallback";
 import { CHAT_RATE_LIMIT, CHAT_RATE_LIMIT_REPLY, CHAT_RATE_WINDOW_MS, CHAT_TOO_LONG_REPLY } from "@/lib/chat-policy";
@@ -57,7 +58,9 @@ export async function POST(request: Request) {
   }
   try {
     const generated = await generateGeminiReply(plan.system ?? "", plan.user ?? "");
-    return Response.json({ reply: ensureClosing(generated, Boolean(plan.scheduling), preset.closing), acceptedSlot: null, blocked: false });
+    const lang = preset.multilingual ? detectReplyLang(latestRaw.content) : "ko";
+    const closing = lang !== "ko" && (preset.key === "beauty" || preset.key === "clinic") ? localizedFacts(preset.key, lang).slotClosing : preset.closing;
+    return Response.json({ reply: ensureClosing(generated, Boolean(plan.scheduling), closing), acceptedSlot: null, blocked: false });
   } catch {
     return Response.json({ reply: buildSmartChatReply(latestRaw.content, new Date(), booked, preset.key), acceptedSlot: null, blocked: false });
   }

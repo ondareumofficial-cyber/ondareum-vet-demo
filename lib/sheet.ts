@@ -1,4 +1,5 @@
 import { resolveBizPreset } from "./biz-presets";
+import { sheetLangTag, type ReplyLang } from "./reply-lang";
 import { EMPTY_FIELD } from "./constants";
 import type { ChatMessage, Consultation } from "./types";
 
@@ -197,7 +198,7 @@ export function shouldSubmitConsultation(item: Consultation): boolean {
   return item.preferredDate !== EMPTY_FIELD;
 }
 
-export function buildVetReservationPayload(item: Consultation, biz?: string): VetReservationPayload {
+export function buildVetReservationPayload(item: Consultation, biz?: string, lang?: ReplyLang): VetReservationPayload {
   const phone = findPhone(item) || "미입력";
   const petName = item.petName !== EMPTY_FIELD ? item.petName : "미입력";
   const breed = item.petBreed !== EMPTY_FIELD ? item.petBreed : "";
@@ -206,7 +207,8 @@ export function buildVetReservationPayload(item: Consultation, biz?: string): Ve
   const name = (item.guardianName === EMPTY_FIELD ? "미입력" : item.guardianName).slice(0, 40);
   const hopeDate = (item.preferredDate === EMPTY_FIELD ? "상담 후 확정" : item.preferredDate).slice(0, 40);
   const bizKey = resolveBizPreset(biz).key;
-  const summary = `[${VET_TYPE}][${item.id}][biz:${bizKey}] 전화 ${phone} / ${pet} / ${request}`.slice(0, 500);
+  const langTag = lang ? sheetLangTag(lang) : null;
+  const summary = `[${VET_TYPE}][${item.id}][biz:${bizKey}]${langTag ? `[lang:${langTag}]` : ""} 전화 ${phone} / ${pet} / ${request}`.slice(0, 500);
   return {
     type: VET_TYPE,
     id: item.id.slice(0, 80),

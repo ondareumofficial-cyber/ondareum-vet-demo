@@ -6,6 +6,7 @@ import { useChatSessionId, useClientReady, useConsultations } from "@/components
 import { applyUserMessage, consultationMatchesBiz, createEmptyConsultation } from "@/lib/chatbot";
 import { CHAT_OFFLINE_REPLY, CHAT_RATE_LIMIT_REPLY } from "@/lib/chat-policy";
 import { bizHref, resolveBizPreset } from "@/lib/biz-presets";
+import { detectReplyLang, LANG_QUICK } from "@/lib/reply-lang";
 import { LIMITS } from "@/lib/constants";
 import { showAdminLink } from "@/lib/demo-mode";
 import { containsSensitiveData, SENSITIVE_WARNING } from "@/lib/sensitive";
@@ -79,7 +80,7 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
       const response = await fetch("/api/sheet", {
         method: "POST",
         headers: { "content-type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(buildVetReservationPayload(item, preset.key)),
+        body: JSON.stringify(buildVetReservationPayload(item, preset.key, preset.multilingual ? detectReplyLang([...item.messages].reverse().find((message) => message.role === "user")?.content ?? "") : "ko")),
       });
       const payload: unknown = await response.json().catch(() => null);
       const saved = payload && typeof payload === "object" && (payload as { status?: string }).status === "saved";
@@ -231,7 +232,21 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
                 {question}
               </button>
             ))}
+            {preset.multilingual
+              ? LANG_QUICK.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => send(item.text)}
+                    disabled={!mounted || typing}
+                    className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {item.label}
+                  </button>
+                ))
+              : null}
           </div>
+          {preset.multilingual ? <p className="mb-2 text-xs font-medium text-emerald-800">English · 中文 · 日本語 OK</p> : null}
           <form
             className="flex items-end gap-2"
             onSubmit={(event) => {

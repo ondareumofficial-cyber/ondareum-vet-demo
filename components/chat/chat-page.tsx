@@ -310,7 +310,7 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
           <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
             <p>본 화면은 병원 안내 데모입니다. 응급이면 바로 전화해 주세요.</p>
             {showAdminLink() ? (
-              <Link href="/admin" className="shrink-0 font-medium text-emerald-700 underline-offset-2 hover:underline">
+              <Link href={bizHref("/admin", preset.key)} className="shrink-0 font-medium text-emerald-700 underline-offset-2 hover:underline">
                 관리자 페이지
               </Link>
             ) : null}

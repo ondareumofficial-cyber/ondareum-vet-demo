@@ -7,6 +7,7 @@ export const STORAGE_KEYS = {
   hospital: "ondareum.hospital.v1",
   adminAuth: "ondareum.admin.auth.v1",
   chatSession: "ondareum.chat.session.v1",
+  manual: "ondareum.manual.v1",
 } as const;
 
 export const ADMIN_AUTH_VALUE = "ok";

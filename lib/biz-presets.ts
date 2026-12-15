@@ -327,7 +327,7 @@ export function resolveBizPreset(value: unknown): BizPreset {
   return PRESETS.vet;
 }
 
-export function bizHref(path: "/" | "/info", key: BizKey): string {
+export function bizHref(path: "/" | "/info" | "/admin", key: BizKey): string {
   if (key === "vet") return path;
   return `${path}?biz=${key}`;
 }

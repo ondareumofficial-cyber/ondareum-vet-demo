@@ -9,6 +9,8 @@ import { QuickEntryBar } from "@/components/admin/quick-entry";
 import { ReminderBoard } from "@/components/admin/reminder-board";
 import { ReviewAssistant } from "@/components/admin/review-assistant";
 import { HospitalForm } from "@/components/admin/hospital-form";
+import { ManualAssistant } from "@/components/admin/manual-assistant";
+import { resolveBizPreset, type BizKey } from "@/lib/biz-presets";
 import { PasswordGate } from "@/components/admin/password-gate";
 import { useClientReady } from "@/components/use-store";
 import { canDownloadCsv, consoleSubtitle, DIRECTOR_ONLY_LABEL, roleLabel, type AdminRole } from "@/lib/admin-role";
@@ -17,7 +19,8 @@ import { fileStamp, formatDateTime, formatParty } from "@/lib/format";
 import { buildSheetUpdatePayload, isSheetWriteOk, isVetReservation, parseSheetRows, toAdminRecord, type AdminRecord } from "@/lib/sheet";
 import { loadConsultations } from "@/lib/storage";
 
-export function AdminShell() {
+export function AdminShell({ biz = "vet" }: { biz?: string }) {
+  const presetKey: BizKey = resolveBizPreset(biz).key;
   const mounted = useClientReady();
   const [role, setRole] = useState<AdminRole | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -27,7 +30,7 @@ export function AdminShell() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const [tab, setTab] = useState<"전체" | "대기" | "상담중" | "예약확정" | "방문완료" | "도우미" | "문자">("전체");
+  const [tab, setTab] = useState<"전체" | "대기" | "상담중" | "예약확정" | "방문완료" | "도우미" | "문자" | "매뉴얼">("전체");
   const [qrOpen, setQrOpen] = useState(false);
   const [query, setQuery] = useState("");
   const rowsRef = useRef<AdminRecord[] | null>(null);
@@ -175,8 +178,9 @@ export function AdminShell() {
   const needle = query.trim();
   const showingAssistant = tab === "도우미";
   const showingReminders = tab === "문자";
+  const showingManual = tab === "매뉴얼";
   const visible = list.filter((item) => {
-    if (!showingAssistant && !showingReminders && tab !== "전체" && item.status !== tab) return false;
+    if (!showingAssistant && !showingReminders && !showingManual && tab !== "전체" && item.status !== tab) return false;
     if (!needle) return true;
     return item.guardianName.includes(needle);
   });
@@ -291,8 +295,15 @@ export function AdminShell() {
             >
               리마인드·케어 문자
             </button>
+            <button
+              type="button"
+              onClick={() => setTab("매뉴얼")}
+              className={`min-h-11 rounded-full px-4 text-sm font-semibold ${tab === "매뉴얼" ? "bg-[#0F172A] text-white" : "bg-white text-slate-600 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"}`}
+            >
+              직원 매뉴얼 도우미
+            </button>
           </div>
-          {showingAssistant || showingReminders ? null : (
+          {showingAssistant || showingReminders || showingManual ? null : (
             <label className="block text-sm text-slate-500">
               <span className="sr-only">보호자 이름 검색</span>
               <input
@@ -309,6 +320,8 @@ export function AdminShell() {
           <ReviewAssistant />
         ) : showingReminders ? (
           <ReminderBoard items={list} />
+        ) : showingManual ? (
+          <ManualAssistant role={role} biz={presetKey} />
         ) : (
           <>
             <p className="text-sm text-slate-500">목록은 30초마다 다시 불러옵니다. 엑셀은 지금 보이는 목록만 받습니다.</p>

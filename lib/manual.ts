@@ -29,11 +29,11 @@ export const MANUAL_EXAMPLE_QUESTIONS = ["주차 지원 몇 시간까지야?", "
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,48}$/;
 const SYNONYM_GROUPS = [
-  ["주차", "파킹", "주차장"],
-  ["취소", "환불", "변경", "노쇼", "위약"],
-  ["오픈", "마감", "체크리스트", "문단속", "개점", "폐점"],
-  ["응대", "인사", "말투"],
-  ["예약"],
+  ["주차", "파킹", "주차장", "parking"],
+  ["취소", "환불", "변경", "노쇼", "위약", "cancel", "refund"],
+  ["오픈", "마감", "체크리스트", "문단속", "개점", "폐점", "opening", "closing", "checklist"],
+  ["응대", "인사", "말투", "greeting"],
+  ["예약", "appointment"],
 ] as const;
 
 export interface ManualAnswer {
@@ -122,8 +122,16 @@ const DEFAULTS: Record<BizKey, ManualEntry[]> = {
   ],
 };
 
-export function defaultManuals(biz?: string): ManualEntry[] {
+export function defaultManuals(biz?: string, lang: "ko" | "en" = "ko"): ManualEntry[] {
   const key = resolveBizPreset(biz).key;
+  if (lang === "en") {
+    return [
+      { id: `${key}-parking`, category: "주차 안내", title: "Parking", body: "Tell customers the posted parking rule for this location. Do not promise a longer free period than the manual states." },
+      { id: `${key}-cancel`, category: "환불·예약 변경 규정", title: "Same-day cancellation", body: "Same-day cancellations follow the posted policy. Ask the owner before offering a refund that is not written here." },
+      { id: `${key}-open`, category: "오픈·마감 체크리스트", title: "Opening and closing checklist", body: "At opening, check the schedule, supplies, and front desk. At closing, confirm tomorrow's appointments, clean the rooms, and lock up." },
+      { id: `${key}-desk`, category: "응대 매뉴얼", title: "Front desk greeting", body: "Greet the customer, use their name, and do not diagnose or prescribe. Book the visit and leave clinical decisions to the doctor." },
+    ];
+  }
   return DEFAULTS[key].map((item) => ({ ...item }));
 }
 
@@ -217,18 +225,24 @@ function sentencesOf(body: string): string[] {
   return parts.length > 0 ? parts : [body.trim()];
 }
 
-export function answerFromManual(question: string, entries: ManualEntry[]): ManualAnswer {
+export function answerFromManual(question: string, entries: ManualEntry[], lang: "ko" | "en" = "ko"): ManualAnswer {
   const ranked = entries
     .map((item) => ({ item, score: scoreText(question, `${item.category} ${item.title} ${item.body}`) }))
     .filter((item) => item.score >= 5)
     .sort((left, right) => right.score - left.score || left.item.title.localeCompare(right.item.title, "ko"));
-  if (ranked.length === 0) return { answer: MANUAL_NO_MATCH, titles: [], matched: false };
+  if (ranked.length === 0) {
+    return {
+      answer: lang === "en" ? "That is not in the saved manual. Please check with the owner." : MANUAL_NO_MATCH,
+      titles: [],
+      matched: false,
+    };
+  }
   const best = ranked[0].score;
   const chosen = ranked.filter((item) => item.score === best).slice(0, 2);
   const blocks = chosen.map(({ item }) => {
     const sentences = sentencesOf(item.body);
     const picked = sentences.filter((sentence) => scoreText(question, sentence) > 0);
-    return `${(picked.length > 0 ? picked : sentences).join(" ")}\n출처: ${item.title}`;
+    return `${(picked.length > 0 ? picked : sentences).join(" ")}\n${lang === "en" ? "Source" : "출처"}: ${item.title}`;
   });
   return { answer: blocks.join("\n\n"), titles: chosen.map((item) => item.item.title), matched: true };
 }

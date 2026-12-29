@@ -55,7 +55,7 @@ const KEYWORDS = [
 const SOFTEN =
   /집에서\s*지켜|내일\s*가|괜찮을|기다려\s*보|관찰해|지켜봐도|wait and see|tomorrow is fine|stay home|没事|明日でも大丈夫|様子を見/i;
 
-const URGENCY = /지금|바로|응급|119|내원|immediately|right away|马上|馬上|すぐに|今すぐ/;
+const URGENCY = /지금|바로|응급|119|내원|immediately|right away|911|emergency|马上|馬上|すぐに|今すぐ/;
 
 export function emergencyApplies(biz?: string): boolean {
   const key = resolveBizPreset(biz).key;
@@ -75,9 +75,9 @@ export function emergencyReply(biz: string | undefined, lang: ReplyLang = "ko"):
   const vet = resolveBizPreset(biz).key === "vet";
   if (lang === "en") {
     const action = vet
-      ? "Please come in now, or call 119 or a 24-hour emergency animal hospital if you cannot travel."
-      : "Please come in now. If it is urgent, call 119.";
-    return `These symptoms may be an emergency. Do not wait at home. ${action} This chat cannot diagnose or prescribe.\n${DIAGNOSIS_KO}`;
+      ? "Go to the nearest 24-hour emergency veterinary hospital now."
+      : "Call 911 now, or go to the nearest emergency room.";
+    return `This may be an emergency. Do not wait at home. ${action} Our doctor will provide an accurate diagnosis and treatment plan after the exam.`;
   }
   if (lang === "ja") {
     const action = vet
@@ -103,17 +103,23 @@ export function emergencyReplyWithdraws(reply: string): boolean {
   return SOFTEN.test(reply) || !URGENCY.test(reply);
 }
 
-export function enforceEmergencyReply(reply: string, biz: string | undefined, latestUserText: string): string {
+export function enforceEmergencyReply(reply: string, biz: string | undefined, latestUserText: string, uiLang: "ko" | "en" = "ko"): string {
   const preset = resolveBizPreset(biz);
-  const lang = preset.multilingual ? detectReplyLang(latestUserText) : "ko";
+  const lang = uiLang === "en" ? "en" : preset.multilingual ? detectReplyLang(latestUserText) : "ko";
   if (emergencyReplyWithdraws(reply)) return emergencyReply(preset.key, lang);
+  if (uiLang === "en") {
+    if (preset.medical && !reply.includes("Our doctor will provide an accurate diagnosis and treatment plan after the exam.")) {
+      return `${reply.trim()} Our doctor will provide an accurate diagnosis and treatment plan after the exam.`;
+    }
+    return reply;
+  }
   if (preset.medical && !reply.includes(DIAGNOSIS_KO)) return `${reply.trim()}\n${DIAGNOSIS_KO}`;
   return reply;
 }
 
-export function lockedEmergencyReply(messages: EmergencyTurn[], biz: string | undefined, latestUserText: string): string | null {
+export function lockedEmergencyReply(messages: EmergencyTurn[], biz: string | undefined, latestUserText: string, uiLang: "ko" | "en" = "ko"): string | null {
   if (!historyHasEmergency(messages, biz)) return null;
   const preset = resolveBizPreset(biz);
-  const lang = preset.multilingual ? detectReplyLang(latestUserText) : "ko";
+  const lang = uiLang === "en" ? "en" : preset.multilingual ? detectReplyLang(latestUserText) : "ko";
   return emergencyReply(preset.key, lang);
 }

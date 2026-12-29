@@ -83,7 +83,8 @@ function ReminderCard({ item, kind }: { item: AdminRecord; kind: "noshow" | "rev
   );
 }
 
-export function ReminderBoard({ items }: { items: AdminRecord[] }) {
+export function ReminderBoard({ items, lang = "ko" }: { items: AdminRecord[]; lang?: "ko" | "en" }) {
+  const en = lang === "en";
   const now = new Date();
   const groups = splitReminderRows(
     items.map((item) => ({
@@ -100,12 +101,12 @@ export function ReminderBoard({ items }: { items: AdminRecord[] }) {
 
   return (
     <div className="space-y-4">
-      <Section title="내일/임박 예약 노쇼 방지" count={groups.imminent.length} empty="오늘이나 내일로 확정된 예약이 없습니다.">
+      <Section title={en ? "Appointments today or tomorrow" : "내일/임박 예약 노쇼 방지"} count={groups.imminent.length} empty={en ? "No confirmed appointments today or tomorrow." : "오늘이나 내일로 확정된 예약이 없습니다."}>
         {groups.imminent.map((row) => (
           <ReminderCard key={row.id} item={row.source} kind="noshow" />
         ))}
       </Section>
-      <Section title="단골 재방문 케어 대상" count={groups.revisit.length} empty="방문완료로 표시된 케어 대상이 없습니다.">
+      <Section title={en ? "Completed visits to follow up" : "단골 재방문 케어 대상"} count={groups.revisit.length} empty={en ? "No completed visits to follow up." : "방문완료로 표시된 케어 대상이 없습니다."}>
         {groups.revisit.map((row) => (
           <ReminderCard key={row.id} item={row.source} kind="revisit" />
         ))}

@@ -18,7 +18,8 @@ function readCopy(payload: unknown): AssistantCopy | null {
   return { replies: [record.replies[0], record.replies[1]], promo: record.promo };
 }
 
-export function ReviewAssistant() {
+export function ReviewAssistant({ lang = "ko" }: { lang?: "ko" | "en" }) {
+  const en = lang === "en";
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -104,10 +105,10 @@ export function ReviewAssistant() {
 
   return (
     <section className="rounded-2xl bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] sm:p-6">
-      <h2 className="text-lg font-semibold text-[#0F172A]">AI 리뷰 답글 & 홍보글 도우미</h2>
-      <p className="mt-1 text-sm leading-6 text-slate-500">보호자 리뷰나 소식 키워드를 넣으면 정중한 답글 2개와 짧은 홍보글 1개를 만듭니다.</p>
+      <h2 className="text-lg font-semibold text-[#0F172A]">{en ? "Review replies and promo" : "AI 리뷰 답글 & 홍보글 도우미"}</h2>
+      <p className="mt-1 text-sm leading-6 text-slate-500">{en ? "Paste a review or a news keyword to draft two replies and one short promo post." : "보호자 리뷰나 소식 키워드를 넣으면 정중한 답글 2개와 짧은 홍보글 1개를 만듭니다."}</p>
       <label htmlFor="assistant-input" className="mt-4 block text-sm font-medium text-slate-700">
-        리뷰 또는 키워드
+        {en ? "Review or keyword" : "리뷰 또는 키워드"}
       </label>
       <textarea
         id="assistant-input"
@@ -129,7 +130,7 @@ export function ReviewAssistant() {
           disabled={loading || text.trim().length === 0}
           className="rounded-xl bg-[#0D9488] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-slate-300"
         >
-          {loading ? "작성 중입니다" : "답글과 홍보글 만들기"}
+          {loading ? (en ? "Writing" : "작성 중입니다") : en ? "Draft replies and promo" : "답글과 홍보글 만들기"}
         </button>
       </div>
       {loading ? <p className="mt-3 text-sm text-slate-500">따뜻한 문장을 고르고 있습니다.</p> : null}

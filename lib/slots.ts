@@ -156,9 +156,11 @@ function slotTimes(weekday: number, hours: SlotHours = VET_SLOT_HOURS): Array<[n
   return slots;
 }
 
-export function formatSlot(year: number, month: number, day: number, hour: number, minute: number): string {
+const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+export function formatSlot(year: number, month: number, day: number, hour: number, minute: number, lang: "ko" | "en" = "ko"): string {
   const key = dateKey(year, month, day);
-  const weekday = WEEKDAYS[weekdayOf(year, month, day)];
+  const weekday = (lang === "en" ? WEEKDAYS_EN : WEEKDAYS)[weekdayOf(year, month, day)];
   return `${key} (${weekday}) ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
@@ -201,7 +203,7 @@ export function detectDateRange(text: string, now: Date): DateRange | null {
 }
 
 export function wantsSchedule(text: string): boolean {
-  return detectDateRange(text, new Date()) !== null || /예약|내원|가고\s*싶|시간\s*(?:추천|가능|비어)/.test(text);
+  return detectDateRange(text, new Date()) !== null || /예약|내원|가고\s*싶|시간\s*(?:추천|가능|비어)|book|appointment|available|open time/i.test(text);
 }
 
 function addDaysKey(key: string, days: number): string {
@@ -211,7 +213,7 @@ function addDaysKey(key: string, days: number): string {
   return dateKey(parts.year, parts.month, parts.day);
 }
 
-export function listCandidateSlots(range: DateRange, now: Date, hours: SlotHours = VET_SLOT_HOURS): string[] {
+export function listCandidateSlots(range: DateRange, now: Date, hours: SlotHours = VET_SLOT_HOURS, lang: "ko" | "en" = "ko"): string[] {
   const slots: string[] = [];
   let cursor = range.startKey;
   let guard = 0;
@@ -220,7 +222,7 @@ export function listCandidateSlots(range: DateRange, now: Date, hours: SlotHours
     if (!isClosedDay(year, month, day, hours)) {
       for (const [hour, minute] of slotTimes(weekdayOf(year, month, day), hours)) {
         const instant = seoulInstant(year, month, day, hour, minute);
-        if (instant.getTime() > now.getTime()) slots.push(formatSlot(year, month, day, hour, minute));
+        if (instant.getTime() > now.getTime()) slots.push(formatSlot(year, month, day, hour, minute, lang));
       }
     }
     cursor = addDaysKey(cursor, 1);
@@ -255,8 +257,8 @@ export function blockedByBookings(slots: string[], hopeDates: string[]): Set<str
   return blocked;
 }
 
-export function listFreeSlots(range: DateRange, now: Date, hopeDates: string[], hours: SlotHours = VET_SLOT_HOURS): string[] {
-  const candidates = listCandidateSlots(range, now, hours);
+export function listFreeSlots(range: DateRange, now: Date, hopeDates: string[], hours: SlotHours = VET_SLOT_HOURS, lang: "ko" | "en" = "ko"): string[] {
+  const candidates = listCandidateSlots(range, now, hours, lang);
   const blocked = blockedByBookings(candidates, hopeDates);
   return candidates.filter((slot) => !blocked.has(slot));
 }
@@ -286,12 +288,15 @@ export function pickRelaxedSlots(slots: string[], count = 3): string[] {
   return picked.slice(0, count);
 }
 
-export function formatSlotReply(slots: string[], closing = RECOMMENDATION_CLOSING): string {
+export function formatSlotReply(slots: string[], closing = RECOMMENDATION_CLOSING, lang: "ko" | "en" = "ko"): string {
   const picked = pickRelaxedSlots(slots);
   if (picked.length === 0) {
-    return `말씀하신 기간에는 예약 가능한 시간이 없습니다. ${closing}`;
+    return lang === "en"
+      ? `There are no open appointment times in that window. ${closing}`
+      : `말씀하신 기간에는 예약 가능한 시간이 없습니다. ${closing}`;
   }
   const lines = picked.map((slot, index) => `${index + 1}. ${slot}`);
+  if (lang === "en") return `Here are a few openings that still have room:\n${lines.join("\n")}\n\n${closing}`;
   return `예약이 비교적 여유로운 시간으로 아래를 추천드립니다.\n${lines.join("\n")}\n\n${closing}`;
 }
 

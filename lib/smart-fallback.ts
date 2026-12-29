@@ -1,4 +1,6 @@
 import { resolveBizPreset, type BizPreset } from "./biz-presets";
+import { localizePreset } from "./en-presets";
+import type { UiLang } from "./ui-lang";
 import {
   asksMedicalAdvice,
   clinicDisclaimer,
@@ -123,8 +125,28 @@ function localizedReply(preset: BizPreset, text: string, now: Date, bookedHopeDa
   return parts.join("\n\n");
 }
 
-export function buildSmartChatReply(text: string, now: Date, bookedHopeDates: string[], biz?: string): string {
-  const preset = resolveBizPreset(biz);
+export function buildSmartChatReply(text: string, now: Date, bookedHopeDates: string[], biz?: string, uiLang: UiLang = "ko"): string {
+  const preset = localizePreset(resolveBizPreset(biz), uiLang);
+  if (uiLang === "en") {
+    const topics = topicLines(text, preset);
+    const mentioned = mentionedRange(text, now) ?? rangeFromForeign(text, now);
+    const parts: string[] = [];
+    if (topics.length > 0) parts.push(`${preset.name}\n${topics.join("\n")}`);
+    if (/hour|open|close/i.test(text)) parts.push(`${preset.name} hours: ${preset.hoursText}`);
+    if (/where|address|location|parking/i.test(text)) parts.push(`${preset.name} is in ${preset.area}. ${preset.parking}`);
+    if (/price|cost|how much|fee/i.test(text)) parts.push(preset.pricingText);
+    if (mentioned) {
+      const slots = filterPart(listFreeSlots(mentioned.range, now, bookedHopeDates, preset.slot, "en"), mentioned.part);
+      parts.push(`Open times at ${preset.name}:\n${formatSlotReply(slots, preset.closing, "en")}`);
+    }
+    if (parts.length === 0) {
+      parts.push(`${preset.name}. Hours: ${preset.hoursText} Services: ${preset.servicesText} ${preset.pricingText} ${preset.parking} Tell us a day that works and we will look up open times.`);
+    } else if (!mentioned) {
+      parts.push("Tell us a day that works and we will look up open times.");
+    }
+    if (preset.medical) parts.push("Our doctor will provide an accurate diagnosis and treatment plan after the exam.");
+    return parts.join("\n\n");
+  }
   const lang = preset.multilingual ? detectReplyLang(text) : "ko";
   if (lang !== "ko" && (preset.key === "beauty" || preset.key === "clinic")) {
     return localizedReply(preset, text, now, bookedHopeDates, lang);

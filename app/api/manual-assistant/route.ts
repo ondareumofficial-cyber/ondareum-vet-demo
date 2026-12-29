@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   if (!limit.allowed) {
     return Response.json({ error: MANUAL_RATE_REPLY }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
   }
-  let body: { question?: unknown; biz?: unknown; entries?: unknown };
+  let body: { question?: unknown; biz?: unknown; entries?: unknown; lang?: unknown };
   try {
     body = (await request.json()) as { question?: unknown; biz?: unknown; entries?: unknown };
   } catch {
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   const prepared = prepareManualQuestion(body.question);
   if (!prepared.ok) return Response.json({ error: prepared.message }, { status: prepared.status });
   const entries = manualsFrom(body);
-  const fallback = answerFromManual(prepared.text, entries);
+  const fallback = answerFromManual(prepared.text, entries, body.lang === "en" ? "en" : "ko");
   if (!manualQuestionIsInjection(prepared.text) && process.env.GEMINI_API_KEY) {
     try {
       const raw = await generateGeminiReply(manualSystemPrompt(entries), manualUserPrompt(prepared.text), true);

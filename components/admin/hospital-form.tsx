@@ -17,7 +17,11 @@ const FIELDS: { key: keyof HospitalSettings; label: string; max: number; multili
   { key: "notice", label: "안내 문구", max: LIMITS.notice, multiline: true },
 ];
 
-export function HospitalForm() {
+export function HospitalForm({ lang = "ko" }: { lang?: "ko" | "en" }) {
+  const en = lang === "en";
+  const labels: Record<keyof HospitalSettings, string> = en
+    ? { name: "Business name", phone: "Phone", address: "Address", weekdayHours: "Weekday hours", saturdayHours: "Saturday hours", sundayHours: "Sunday and holidays", parking: "Parking", notice: "Notice" }
+    : { name: "병원명", phone: "전화번호", address: "주소", weekdayHours: "평일 예약 진료", saturdayHours: "토요일 예약 진료", sundayHours: "일요일·공휴일", parking: "주차", notice: "안내 문구" };
   const stored = useHospitalSettings();
   const [form, setForm] = useState<HospitalSettings>(stored);
   const [seen, setSeen] = useState<HospitalSettings>(stored);
@@ -57,12 +61,12 @@ export function HospitalForm() {
       }}
     >
       <div>
-        <h2 className="text-lg font-semibold text-[#0F172A]">병원 정보 설정</h2>
-        <p className="mt-1 text-sm text-slate-500">여기서 고친 전화번호, 진료시간, 주소는 고객 채팅 답변에 사용됩니다.</p>
+        <h2 className="text-lg font-semibold text-[#0F172A]">{en ? "Business information" : "병원 정보 설정"}</h2>
+        <p className="mt-1 text-sm text-slate-500">{en ? "Phone, hours, and address saved here are used in customer chat replies." : "여기서 고친 전화번호, 진료시간, 주소는 고객 채팅 답변에 사용됩니다."}</p>
       </div>
       {FIELDS.map((field) => (
         <label key={field.key} className="block text-sm font-medium text-slate-700">
-          {field.label}
+          {labels[field.key]}
           {field.multiline ? (
             <textarea
               value={form[field.key]}
@@ -85,7 +89,7 @@ export function HospitalForm() {
       {message ? <p className="text-sm text-[#0D9488]">{message}</p> : null}
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0F766E]">
-          저장
+          {en ? "Save" : "저장"}
         </button>
         <button
           type="button"

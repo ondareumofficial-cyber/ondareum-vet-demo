@@ -10,6 +10,7 @@ import {
   MANUAL_EXAMPLE_QUESTIONS,
   MANUAL_QUESTION_LIMIT,
   MANUAL_TITLE_LIMIT,
+  defaultManuals,
   readStoredManuals,
   serverManualSnapshot,
   subscribeManuals,
@@ -21,13 +22,14 @@ import {
 
 const EMPTY_FORM = { id: "", category: "기타" as ManualCategory, title: "", body: "" };
 
-export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; biz: BizKey; sheetManuals: SheetManual[] | null }) {
+export function ManualAssistant({ role, biz, sheetManuals, lang = "ko" }: { role: AdminRole; biz: BizKey; sheetManuals: SheetManual[] | null; lang?: "ko" | "en" }) {
+  const en = lang === "en";
   const director = role === "director";
   const preset = resolveBizPreset(biz);
   const stored = useSyncExternalStore(subscribeManuals, () => readStoredManuals(biz), () => serverManualSnapshot(biz));
   const sheetForBiz = (sheetManuals ?? []).filter((item) => item.biz === biz).map(({ id, category, title, body }) => ({ id, category, title, body }));
   const [localOverride, setLocalOverride] = useState<ManualEntry[] | null>(null);
-  const entries = localOverride ?? (sheetForBiz.length > 0 ? sheetForBiz : stored.entries);
+  const entries = localOverride ?? (sheetForBiz.length > 0 ? sheetForBiz : en && !stored.customized ? defaultManuals(biz, "en") : stored.entries);
   const customized = localOverride !== null || sheetForBiz.length > 0 || stored.customized;
   const [seenBiz, setSeenBiz] = useState(biz);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -175,7 +177,7 @@ export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; 
       const response = await fetch("/api/manual-assistant", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question: draft, biz: preset.key, entries }),
+        body: JSON.stringify({ question: draft, biz: preset.key, entries, lang }),
       });
       const payload = (await response.json().catch(() => null)) as { error?: string; answer?: string; titles?: string[] } | null;
       if (!response.ok || typeof payload?.answer !== "string") {
@@ -198,7 +200,7 @@ export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; 
       <div className="rounded-2xl bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-[#0F172A]">직원 매뉴얼</h2>
+            <h2 className="text-lg font-semibold text-[#0F172A]">{en ? "Staff manual" : "직원 매뉴얼"}</h2>
             <p className="mt-1 text-sm leading-6 text-slate-500">
               {preset.name} 기준입니다. {sheetForBiz.length > 0 && localOverride === null ? "시트에 저장된 매뉴얼을 보고 있습니다." : customized ? "이 브라우저에서 수정한 매뉴얼을 보고 있습니다." : "기본 매뉴얼을 보고 있습니다."}
             </p>
@@ -206,13 +208,13 @@ export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; 
           {director ? (
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => { setEditing(true); setForm(EMPTY_FORM); }} className="min-h-11 rounded-xl bg-[#0D9488] px-3 text-sm font-semibold text-white hover:bg-[#0F766E]">
-                새 항목
+                {en ? "New entry" : "새 항목"}
               </button>
               <button type="button" onClick={exportJson} className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                JSON 내보내기
+                {en ? "Export JSON" : "JSON 내보내기"}
               </button>
               <label className="min-h-11 cursor-pointer rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                JSON 가져오기
+                {en ? "Import JSON" : "JSON 가져오기"}
                 <input
                   type="file"
                   accept="application/json,.json"
@@ -226,10 +228,10 @@ export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; 
               </label>
             </div>
           ) : (
-            <p className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">대표님·원장님 전용 수정</p>
+            <p className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{en ? "Owner edits only" : "대표님·원장님 전용 수정"}</p>
           )}
         </div>
-        <p className="mt-3 text-sm leading-6 text-slate-500">시트에 manuals가 있으면 그 내용을 먼저 보여 줍니다. 시트 저장이 안 되면 이 브라우저에만 남습니다. JSON 내보내기와 가져오기도 그대로 쓸 수 있습니다.</p>
+        <p className="mt-3 text-sm leading-6 text-slate-500">{en ? "If the sheet returns manuals, those are shown first. If the sheet save fails, the edit stays in this browser. JSON export and import still work." : "시트에 manuals가 있으면 그 내용을 먼저 보여 줍니다. 시트 저장이 안 되면 이 브라우저에만 남습니다. JSON 내보내기와 가져오기도 그대로 쓸 수 있습니다."}</p>
         <ul className="mt-4 space-y-3">
           {entries.length === 0 ? <li className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-500">등록된 매뉴얼이 없습니다.</li> : null}
           {entries.map((item) => (
@@ -316,8 +318,8 @@ export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; 
         ) : null}
       </div>
       <div className="rounded-2xl bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.06)] sm:p-6">
-        <h2 className="text-lg font-semibold text-[#0F172A]">직원 질문</h2>
-        <p className="mt-1 text-sm leading-6 text-slate-500">등록된 매뉴얼에서만 답합니다. 없는 내용은 만들지 않습니다.</p>
+        <h2 className="text-lg font-semibold text-[#0F172A]">{en ? "Staff questions" : "직원 질문"}</h2>
+        <p className="mt-1 text-sm leading-6 text-slate-500">{en ? "Answers come only from the saved manual. Nothing is invented." : "등록된 매뉴얼에서만 답합니다. 없는 내용은 만들지 않습니다."}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {MANUAL_EXAMPLE_QUESTIONS.map((item) => (
             <button key={item} type="button" disabled={asking} onClick={() => void ask(item)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
@@ -333,7 +335,7 @@ export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; 
           }}
         >
           <label htmlFor="manual-question" className="text-sm font-medium text-slate-700">
-            질문
+            {en ? "Question" : "질문"}
           </label>
           <textarea
             id="manual-question"
@@ -350,7 +352,7 @@ export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; 
               {question.length}/{MANUAL_QUESTION_LIMIT}
             </p>
             <button type="submit" disabled={asking || question.trim().length === 0} className="min-h-11 rounded-xl bg-[#0D9488] px-4 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-slate-300">
-              {asking ? "찾는 중" : "매뉴얼에서 찾기"}
+              {asking ? (en ? "Searching" : "찾는 중") : en ? "Search the manual" : "매뉴얼에서 찾기"}
             </button>
           </div>
         </form>

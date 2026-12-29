@@ -327,9 +327,12 @@ export function resolveBizPreset(value: unknown): BizPreset {
   return PRESETS.vet;
 }
 
-export function bizHref(path: "/" | "/info" | "/admin", key: BizKey): string {
-  if (key === "vet") return path;
-  return `${path}?biz=${key}`;
+export function bizHref(path: "/" | "/info" | "/admin", key: BizKey, lang?: "ko" | "en"): string {
+  const params = new URLSearchParams();
+  if (key !== "vet") params.set("biz", key);
+  if (lang === "en") params.set("lang", "en");
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }
 
 export function presetStructuredData(preset: BizPreset) {

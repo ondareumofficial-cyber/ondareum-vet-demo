@@ -12,7 +12,7 @@ import { HospitalForm } from "@/components/admin/hospital-form";
 import { ManualAssistant } from "@/components/admin/manual-assistant";
 import { GoldenBoard } from "@/components/admin/golden-board";
 import { parseSheetManuals, type SheetManual } from "@/lib/manual";
-import { resolveBizPreset, type BizKey } from "@/lib/biz-presets";
+import { bizHref, resolveBizPreset, type BizKey } from "@/lib/biz-presets";
 import { PasswordGate } from "@/components/admin/password-gate";
 import { useClientReady } from "@/components/use-store";
 import { canDownloadCsv, consoleSubtitle, DIRECTOR_ONLY_LABEL, roleLabel, type AdminRole } from "@/lib/admin-role";
@@ -21,8 +21,9 @@ import { fileStamp, formatDateTime, formatParty } from "@/lib/format";
 import { buildSheetUpdatePayload, isSheetWriteOk, isVetReservation, parseSheetRows, toAdminRecord, type AdminRecord } from "@/lib/sheet";
 import { loadConsultations } from "@/lib/storage";
 
-export function AdminShell({ biz = "vet" }: { biz?: string }) {
+export function AdminShell({ biz = "vet", lang = "ko" }: { biz?: string; lang?: "ko" | "en" }) {
   const presetKey: BizKey = resolveBizPreset(biz).key;
+  const en = lang === "en";
   const mounted = useClientReady();
   const [role, setRole] = useState<AdminRole | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -163,13 +164,13 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
   if (!mounted || !authReady) {
     return (
       <div className="min-h-dvh bg-[#F8FAFC]">
-        <p className="px-4 py-8 text-sm text-slate-500">관리 화면을 준비하고 있습니다.</p>
+        <p className="px-4 py-8 text-sm text-slate-500">{en ? "Loading the admin console." : "관리 화면을 준비하고 있습니다."}</p>
       </div>
     );
   }
 
   if (!role) {
-    return <PasswordGate hint={loginHint} onSuccess={setRole} />;
+    return <PasswordGate hint={en && loginHint ? loginHint.replace("대표님·원장님", "Owner").replace("직원", "Staff") : loginHint} lang={lang} onSuccess={setRole} />;
   }
 
   const csvAllowed = canDownloadCsv(role);
@@ -194,21 +195,21 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-4 py-3 lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F172A] text-sm font-bold text-white">온</span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F172A] text-sm font-bold text-white">{en ? "O" : "온"}</span>
             <div className="min-w-0">
-              <p className="truncate text-base font-semibold">온다름 AI 실장</p>
-              <p className="truncate text-xs text-slate-500">{consoleSubtitle(role)}</p>
+              <p className="truncate text-base font-semibold">{en ? "Ondareum AI desk" : "온다름 AI 실장"}</p>
+              <p className="truncate text-xs text-slate-500">{en ? (role === "director" ? "Operations console · Owner" : "Operations console · Front desk") : consoleSubtitle(role)}</p>
             </div>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Link href="/" className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">
-              고객 상담
+            <Link href={bizHref("/", presetKey, lang)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">
+              {en ? "Customer chat" : "고객 상담"}
             </Link>
             <button type="button" onClick={() => setSettingsOpen(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">
-              병원 정보
+              {en ? "Business info" : "병원 정보"}
             </button>
             <button type="button" onClick={() => setQrOpen(true)} className="rounded-xl border-2 border-[#0F172A] bg-white px-3 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#0F172A] hover:text-white">
-              예약 QR코드
+              {en ? "Booking QR code" : "예약 QR코드"}
             </button>
             <button
               type="button"
@@ -216,9 +217,9 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
               disabled={refreshing}
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              {refreshing ? "새로고침 중" : "새로고침"}
+              {refreshing ? (en ? "Refreshing" : "새로고침 중") : en ? "Refresh" : "새로고침"}
             </button>
-            <span className="rounded-full bg-[#F0FDFA] px-3 py-1 text-xs font-semibold text-[#0F766E]">{roleLabel(role)}</span>
+            <span className="rounded-full bg-[#F0FDFA] px-3 py-1 text-xs font-semibold text-[#0F766E]">{en ? (role === "director" ? "Owner" : "Front desk") : roleLabel(role)}</span>
             <button
               type="button"
               onClick={() => {
@@ -226,7 +227,7 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
               }}
               className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              로그아웃
+              {en ? "Log out" : "로그아웃"}
             </button>
             <button
               type="button"
@@ -236,35 +237,35 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
                 downloadCsv(
                   `온다름_상담내역_${fileStamp()}.csv`,
                   tableToCsv(
-                    ["접수 시간", "보호자/반려동물명", "연락처", "문의 내용 요약", "희망 예약일", "상태", "방문횟수", "메모"],
+                    en ? ["Received", "Customer", "Phone", "Summary", "Requested time", "Status", "Visits", "Memo"] : ["접수 시간", "보호자/반려동물명", "연락처", "문의 내용 요약", "희망 예약일", "상태", "방문횟수", "메모"],
                     visible.map((item) => [formatDateTime(item.createdAt), formatParty(item), item.phone, item.inquirySummary, item.preferredDate, item.status, item.visitCount == null ? "" : String(item.visitCount), item.memo]),
                   ),
                 );
               }}
-              title={csvAllowed ? "현재 탭과 검색 결과만 받습니다" : DIRECTOR_ONLY_LABEL}
+              title={csvAllowed ? (en ? "Downloads the current tab and search results" : "현재 탭과 검색 결과만 받습니다") : en ? "Owner only" : DIRECTOR_ONLY_LABEL}
               className="rounded-xl bg-[#0D9488] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
             >
-              엑셀(CSV) 다운로드
+              {en ? "Download CSV" : "엑셀(CSV) 다운로드"}
             </button>
-            {csvAllowed ? null : <span className="text-xs font-medium text-slate-500">{DIRECTOR_ONLY_LABEL}</span>}
+            {csvAllowed ? null : <span className="text-xs font-medium text-slate-500">{en ? "Owner only" : DIRECTOR_ONLY_LABEL}</span>}
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 lg:px-6 lg:py-6">
-        <BriefingCard items={list} />
-        <GoldenBoard items={list} biz={presetKey} />
-        <QuickEntryBar
+        <BriefingCard items={list} lang={lang} />
+        <GoldenBoard items={list} biz={presetKey} lang={lang} />
+        <QuickEntryBar lang={lang}
           onSaved={(message) => {
             setToast({ tone: "ok", text: message });
             void load();
           }}
         />
         <section className="grid grid-cols-2 overflow-hidden rounded-2xl bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)] lg:grid-cols-4">
-          <StatusCell label="전체 상담" value={rows === null ? "…" : String(list.length)} />
-          <StatusCell label="대기" value={rows === null ? "…" : String(waiting)} />
-          <StatusCell label="예약확정" value={rows === null ? "…" : String(confirmed)} />
-          <StatusCell label="오늘의 AI 응답률" value="100%" accent />
+          <StatusCell label={en ? "All requests" : "전체 상담"} value={rows === null ? "…" : String(list.length)} />
+          <StatusCell label={en ? "Waiting" : "대기"} value={rows === null ? "…" : String(waiting)} />
+          <StatusCell label={en ? "Confirmed" : "예약확정"} value={rows === null ? "…" : String(confirmed)} />
+          <StatusCell label={en ? "AI reply rate today" : "오늘의 AI 응답률"} value="100%" accent />
         </section>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap gap-2">
@@ -283,7 +284,7 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
                 onClick={() => setTab(label)}
                 className={`min-h-11 rounded-full px-4 text-sm font-semibold ${tab === label ? "bg-[#0F172A] text-white" : "bg-white text-slate-600 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"}`}
               >
-                {label} {count}
+                {en ? ({ 전체: "All", 대기: "Waiting", 상담중: "In progress", 예약확정: "Confirmed", 방문완료: "Visited" }[label] ?? label) : label} {count}
               </button>
             ))}
             <button
@@ -291,50 +292,50 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
               onClick={() => setTab("도우미")}
               className={`min-h-11 rounded-full px-4 text-sm font-semibold ${tab === "도우미" ? "bg-[#0F172A] text-white" : "bg-white text-slate-600 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"}`}
             >
-              AI 리뷰 답글 & 홍보글 도우미
+              {en ? "Review replies and promo" : "AI 리뷰 답글 & 홍보글 도우미"}
             </button>
             <button
               type="button"
               onClick={() => setTab("문자")}
               className={`min-h-11 rounded-full px-4 text-sm font-semibold ${tab === "문자" ? "bg-[#0F172A] text-white" : "bg-white text-slate-600 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"}`}
             >
-              리마인드·케어 문자
+              {en ? "Reminder texts" : "리마인드·케어 문자"}
             </button>
             <button
               type="button"
               onClick={() => setTab("매뉴얼")}
               className={`min-h-11 rounded-full px-4 text-sm font-semibold ${tab === "매뉴얼" ? "bg-[#0F172A] text-white" : "bg-white text-slate-600 shadow-[0_8px_30px_rgba(15,23,42,0.06)]"}`}
             >
-              직원 매뉴얼 도우미
+              {en ? "Staff manual" : "직원 매뉴얼 도우미"}
             </button>
           </div>
           {showingAssistant || showingReminders || showingManual ? null : (
             <label className="block text-sm text-slate-500">
-              <span className="sr-only">보호자 이름 검색</span>
+              <span className="sr-only">{en ? "Search by name" : "보호자 이름 검색"}</span>
               <input
                 value={query}
                 maxLength={40}
                 onChange={(event) => setQuery(event.target.value.slice(0, 40))}
-                placeholder="보호자 이름 검색"
+                placeholder={en ? "Search by name" : "보호자 이름 검색"}
                 className="min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-[#0F172A] outline-none ring-[#0D9488] focus:ring-2 lg:w-64"
               />
             </label>
           )}
         </div>
         {showingAssistant ? (
-          <ReviewAssistant />
+          <ReviewAssistant lang={lang} />
         ) : showingReminders ? (
-          <ReminderBoard items={list} />
+          <ReminderBoard items={list} lang={lang} />
         ) : showingManual ? (
-          <ManualAssistant role={role} biz={presetKey} sheetManuals={sheetManuals} />
+          <ManualAssistant role={role} biz={presetKey} sheetManuals={sheetManuals} lang={lang} />
         ) : (
           <>
-            <p className="text-sm text-slate-500">목록은 30초마다 다시 불러옵니다. 엑셀은 지금 보이는 목록만 받습니다.</p>
-            {error ? <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p> : null}
+            <p className="text-sm text-slate-500">{en ? "The list refreshes every 30 seconds. CSV includes only the rows on screen." : "목록은 30초마다 다시 불러옵니다. 엑셀은 지금 보이는 목록만 받습니다."}</p>
+            {error ? <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{en ? "Could not load the booking list." : error}</p> : null}
             {rows === null ? (
-              <p className="rounded-2xl bg-white px-5 py-10 text-sm text-slate-500 shadow-[0_8px_30px_rgba(15,23,42,0.06)]">시트 데이터를 불러오는 중입니다.</p>
+              <p className="rounded-2xl bg-white px-5 py-10 text-sm text-slate-500 shadow-[0_8px_30px_rgba(15,23,42,0.06)]">{en ? "Loading bookings." : "시트 데이터를 불러오는 중입니다."}</p>
             ) : (
-              <ConsultationWorkspace items={visible} onStatus={(id, status) => void saveToSheet(id, { status })} onMemo={(id, memo) => void saveToSheet(id, { memo })} />
+              <ConsultationWorkspace items={visible} lang={lang} onStatus={(id, status) => void saveToSheet(id, { status })} onMemo={(id, memo) => void saveToSheet(id, { memo })} />
             )}
           </>
         )}
@@ -354,10 +355,10 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
           <div className="my-8 w-full max-w-2xl">
             <div className="mb-3 flex justify-end">
               <button type="button" onClick={() => setSettingsOpen(false)} className="rounded-xl bg-white px-3 py-2 text-sm font-medium text-[#0F172A] shadow">
-                닫기
+                {en ? "Close" : "닫기"}
               </button>
             </div>
-            <HospitalForm />
+            <HospitalForm lang={lang} />
           </div>
         </div>
       ) : null}

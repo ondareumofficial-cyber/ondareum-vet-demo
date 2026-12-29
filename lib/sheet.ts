@@ -198,7 +198,7 @@ export function shouldSubmitConsultation(item: Consultation): boolean {
   return item.preferredDate !== EMPTY_FIELD;
 }
 
-export function buildVetReservationPayload(item: Consultation, biz?: string, lang?: ReplyLang): VetReservationPayload {
+export function buildVetReservationPayload(item: Consultation, biz?: string, lang?: ReplyLang | "en"): VetReservationPayload {
   const phone = findPhone(item) || "미입력";
   const petName = item.petName !== EMPTY_FIELD ? item.petName : "미입력";
   const breed = item.petBreed !== EMPTY_FIELD ? item.petBreed : "";

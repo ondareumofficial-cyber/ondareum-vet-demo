@@ -45,16 +45,20 @@ export function validatePhotos(photos: PhotoBytes[]): { ok: true } | { ok: false
   return { ok: true };
 }
 
-export function fallbackPhotoSummary(text: string, count: number): string {
+export function fallbackPhotoSummary(text: string, count: number, lang: "ko" | "en" = "ko"): string {
   const note = text.replace(/\s+/g, " ").trim().slice(0, 120);
+  if (lang === "en") {
+    const base = `We received ${count} photo${count === 1 ? "" : "s"} as a pre-visit reference. A photo alone is not used to judge a condition.`;
+    return note ? `${base} Note from the customer: ${note}` : base;
+  }
   const base = `사진 ${count}장을 사전 문진 참고로 받았습니다. 사진만으로 상태를 판단하지 않습니다.`;
   return note ? `${base} 함께 남긴 내용: ${note}` : base;
 }
 
-export function scrubPhotoSummary(text: string, count: number, sourceText: string): string {
+export function scrubPhotoSummary(text: string, count: number, sourceText: string, lang: "ko" | "en" = "ko"): string {
   const trimmed = text.replace(/\s+/g, " ").trim().slice(0, 280);
-  if (!trimmed || containsSensitiveData(trimmed) || /진단|처방|병명|암입니다|골절입니다/.test(trimmed)) {
-    return fallbackPhotoSummary(sourceText, count);
+  if (!trimmed || containsSensitiveData(trimmed, lang) || /진단|처방|병명|암입니다|골절입니다|diagnos|prescri/i.test(trimmed)) {
+    return fallbackPhotoSummary(sourceText, count, lang);
   }
   return trimmed;
 }

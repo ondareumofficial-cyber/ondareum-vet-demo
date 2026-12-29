@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { LIMITS } from "@/lib/constants";
 
-export function QuickEntryBar({ onSaved }: { onSaved: (message: string) => void }) {
+export function QuickEntryBar({ onSaved, lang = "ko" }: { onSaved: (message: string) => void; lang?: "ko" | "en" }) {
+  const en = lang === "en";
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -38,7 +39,7 @@ export function QuickEntryBar({ onSaved }: { onSaved: (message: string) => void 
       }}
     >
       <label htmlFor="quick-entry" className="text-sm font-medium text-[#0F172A]">
-        AI 빠른 예약 기입
+        {en ? "Quick booking entry" : "AI 빠른 예약 기입"}
       </label>
       <div className="mt-2 flex flex-col gap-2 sm:flex-row">
         <input
@@ -46,7 +47,7 @@ export function QuickEntryBar({ onSaved }: { onSaved: (message: string) => void 
           value={text}
           maxLength={LIMITS.assistantInput}
           disabled={pending}
-          placeholder="AI 빠른 예약 기입 (예: 내일 오후 3시 김민수 님 스케일링 예약 추가하고 메모에 노령견 주의 적어줘)"
+          placeholder={en ? "Example: Add a 3 PM cleaning tomorrow for Kim and note senior pet" : "AI 빠른 예약 기입 (예: 내일 오후 3시 김민수 님 스케일링 예약 추가하고 메모에 노령견 주의 적어줘)"}
           onChange={(event) => setText(event.target.value.slice(0, LIMITS.assistantInput))}
           className="min-h-11 flex-1 rounded-2xl border border-slate-200 px-4 text-sm outline-none ring-[#0D9488] focus:ring-2 disabled:bg-slate-50"
         />
@@ -55,7 +56,7 @@ export function QuickEntryBar({ onSaved }: { onSaved: (message: string) => void 
           disabled={pending || text.trim().length === 0}
           className="min-h-11 rounded-2xl border-2 border-[#0F172A] bg-white px-4 text-sm font-semibold text-[#0F172A] hover:bg-[#0F172A] hover:text-white disabled:cursor-not-allowed disabled:border-[#0F172A] disabled:bg-white disabled:text-[#0F172A] disabled:opacity-100"
         >
-          {pending ? "등록 중" : "시트에 등록"}
+          {pending ? (en ? "Saving" : "등록 중") : en ? "Save to sheet" : "시트에 등록"}
         </button>
       </div>
       {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}

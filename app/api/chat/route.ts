@@ -1,4 +1,6 @@
 import { resolveBizPreset } from "@/lib/biz-presets";
+import { localizePreset } from "@/lib/en-presets";
+import { resolveUiLang } from "@/lib/ui-lang";
 import { enforceEmergencyReply, historyHasEmergency, lockedEmergencyReply } from "@/lib/emergency";
 import { detectReplyLang, localizedFacts } from "@/lib/reply-lang";
 import { ensureClosing, planChat, type ChatTurn } from "@/lib/chat-engine";
@@ -27,23 +29,24 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
     );
   }
-  let body: { messages?: ChatTurn[]; biz?: unknown };
+  let body: { messages?: ChatTurn[]; biz?: unknown; lang?: unknown };
   try {
     body = (await request.json()) as { messages?: ChatTurn[]; biz?: unknown };
   } catch {
     return Response.json({ reply: "문의 내용을 다시 입력해 주세요.", acceptedSlot: null }, { status: 400 });
   }
-  const preset = resolveBizPreset(body.biz);
+  const uiLang = resolveUiLang(body.lang);
+  const preset = localizePreset(resolveBizPreset(body.biz), uiLang);
   const messages = Array.isArray(body.messages) ? body.messages.slice(-40) : [];
   const parsed = messages.filter(
     (message) => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string",
   );
   const latestRaw = [...parsed].reverse().find((message) => message.role === "user");
   if (!latestRaw || latestRaw.content.trim().length === 0) {
-    return Response.json({ reply: "문의 내용을 입력해 주세요.", acceptedSlot: null }, { status: 400 });
+    return Response.json({ reply: uiLang === "en" ? "Please enter your question." : "문의 내용을 입력해 주세요.", acceptedSlot: null }, { status: 400 });
   }
   if (latestRaw.content.length > LIMITS.message) {
-    return Response.json({ reply: CHAT_TOO_LONG_REPLY, acceptedSlot: null }, { status: 400 });
+    return Response.json({ reply: uiLang === "en" ? "Please keep your message to 300 characters or fewer." : CHAT_TOO_LONG_REPLY, acceptedSlot: null }, { status: 400 });
   }
   const safeMessages = parsed.map((message) => ({ role: message.role, content: message.content.slice(0, LIMITS.message) }));
 
@@ -53,19 +56,21 @@ export async function POST(request: Request) {
   } catch {
     booked = [];
   }
-  const plan = planChat({ messages: safeMessages.slice(-8), now: new Date(), bookedHopeDates: booked, biz: preset.key });
+  const plan = planChat({ messages: safeMessages.slice(-8), now: new Date(), bookedHopeDates: booked, biz: preset.key, lang: uiLang });
   if (plan.blocked) {
     return Response.json({ reply: plan.directReply, acceptedSlot: null, blocked: true, emergency: historyHasEmergency(safeMessages, preset.key) });
   }
-  const locked = lockedEmergencyReply(safeMessages, preset.key, latestRaw.content);
+  const locked = lockedEmergencyReply(safeMessages, preset.key, latestRaw.content, uiLang);
   if (locked) {
     try {
       const generated = await generateGeminiReply(
-        `${preset.name} 응급 안내입니다. 진단을 하지 마세요. 지금 바로 내원하거나 119에 연락하라고만 안내하세요. 집에서 지켜보거나 내일 오라는 말은 하지 마세요.`,
+        uiLang === "en"
+          ? `${preset.name} emergency desk. Do not diagnose. Tell the customer to get emergency care now and do not say it is fine to wait.`
+          : `${preset.name} 응급 안내입니다. 진단을 하지 마세요. 지금 바로 내원하거나 119에 연락하라고만 안내하세요. 집에서 지켜보거나 내일 오라는 말은 하지 마세요.`,
         latestRaw.content.slice(0, LIMITS.message),
       );
       return Response.json({
-        reply: enforceEmergencyReply(generated, preset.key, latestRaw.content),
+        reply: enforceEmergencyReply(generated, preset.key, latestRaw.content, uiLang),
         acceptedSlot: null,
         blocked: false,
         emergency: true,
@@ -79,10 +84,10 @@ export async function POST(request: Request) {
   }
   try {
     const generated = await generateGeminiReply(plan.system ?? "", plan.user ?? "");
-    const lang = preset.multilingual ? detectReplyLang(latestRaw.content) : "ko";
-    const closing = lang !== "ko" && (preset.key === "beauty" || preset.key === "clinic") ? localizedFacts(preset.key, lang).slotClosing : preset.closing;
+    const lang = uiLang === "en" ? "en" : preset.multilingual ? detectReplyLang(latestRaw.content) : "ko";
+    const closing = lang !== "ko" && lang !== "en" && (preset.key === "beauty" || preset.key === "clinic") ? localizedFacts(preset.key, lang).slotClosing : preset.closing;
     return Response.json({ reply: ensureClosing(generated, Boolean(plan.scheduling), closing), acceptedSlot: null, blocked: false, emergency: false });
   } catch {
-    return Response.json({ reply: buildSmartChatReply(latestRaw.content, new Date(), booked, preset.key), acceptedSlot: null, blocked: false, emergency: false });
+    return Response.json({ reply: buildSmartChatReply(latestRaw.content, new Date(), booked, preset.key, uiLang), acceptedSlot: null, blocked: false, emergency: false });
   }
 }

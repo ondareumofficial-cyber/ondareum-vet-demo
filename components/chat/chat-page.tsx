@@ -6,6 +6,8 @@ import { useChatSessionId, useClientReady, useConsultations } from "@/components
 import { applyUserMessage, consultationMatchesBiz, createEmptyConsultation } from "@/lib/chatbot";
 import { CHAT_OFFLINE_REPLY, CHAT_RATE_LIMIT_REPLY } from "@/lib/chat-policy";
 import { bizHref, resolveBizPreset } from "@/lib/biz-presets";
+import { detectsEmergency, emergencyApplies, historyHasEmergency } from "@/lib/emergency";
+import { PHOTO_MAX_COUNT } from "@/lib/photo-intake";
 import { detectReplyLang, LANG_QUICK } from "@/lib/reply-lang";
 import { LIMITS } from "@/lib/constants";
 import { showAdminLink } from "@/lib/demo-mode";
@@ -31,6 +33,9 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
   const [sheetError, setSheetError] = useState("");
   const [sheetWait, setSheetWait] = useState(0);
   const [sheetSending, setSheetSending] = useState(false);
+  const [emergency, setEmergency] = useState(false);
+  const [visitOpen, setVisitOpen] = useState(false);
+  const [photos, setPhotos] = useState<File[]>([]);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -112,7 +117,8 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ messages: history, biz: preset.key }),
       });
-      const payload = (await response.json().catch(() => null)) as { reply?: string; acceptedSlot?: string | null; blocked?: boolean } | null;
+      const payload = (await response.json().catch(() => null)) as { reply?: string; acceptedSlot?: string | null; blocked?: boolean; emergency?: boolean } | null;
+      if (payload?.emergency) setEmergency(true);
       if (response.status === 429) reply = payload?.reply || CHAT_RATE_LIMIT_REPLY;
       else if (payload?.reply) reply = payload.reply;
       if (payload?.acceptedSlot) acceptedSlot = payload.acceptedSlot;
@@ -138,16 +144,52 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
     if (acceptedSlot) void deliver(stored);
   }
 
+  async function sendPhotos(text: string, files: File[], item: Consultation) {
+    const form = new FormData();
+    form.set("biz", preset.key);
+    form.set("text", text);
+    form.set("messages", JSON.stringify(item.messages.filter((message) => message.role === "user" || message.role === "assistant").map((message) => ({ role: message.role, content: message.content }))));
+    files.forEach((file) => form.append("photos", file));
+    let reply = `사진 ${files.length}장을 사전 문진 참고로 받았습니다. 사진만으로 상태를 판단하지 않습니다.`;
+    try {
+      const response = await fetch("/api/photo-intake", { method: "POST", body: form });
+      const payload = (await response.json().catch(() => null)) as { summary?: string; error?: string; emergency?: boolean } | null;
+      if (!response.ok) {
+        setError(payload?.error || "사진을 보내지 못했습니다.");
+        setTyping(false);
+        setHiddenId(null);
+        return;
+      }
+      if (payload?.summary) reply = payload.summary;
+      if (payload?.emergency) setEmergency(true);
+    } catch {
+      reply = `사진 ${files.length}장을 사전 문진 참고로 받았습니다. 사진만으로 상태를 판단하지 않습니다.`;
+    }
+    const next = {
+      ...item,
+      photoCount: Math.min(3, (item.photoCount ?? 0) + files.length),
+      photoSummary: reply.slice(0, 400),
+      messages: item.messages.map((message, index, all) => (index === all.length - 1 ? { ...message, content: reply } : message)),
+    };
+    upsertConsultation(next);
+    setHiddenId(null);
+    setTyping(false);
+    setPhotos([]);
+  }
+
   function send(raw: string) {
     const text = raw.trim().slice(0, LIMITS.message);
-    if (!text || typing || !mounted) return;
+    const attached = photos.slice(0, PHOTO_MAX_COUNT);
+    if ((!text && attached.length === 0) || typing || !mounted) return;
     if (containsSensitiveData(text)) {
       setError(SENSITIVE_WARNING);
       setDraft("");
       return;
     }
+    const spoken = text || "사진을 첨부했습니다.";
+    if (emergencyApplies(preset.key) && (detectsEmergency(spoken) || historyHasEmergency(record?.messages ?? [], preset.key))) setEmergency(true);
     const fresh = record ?? createEmptyConsultation(undefined, preset.key);
-    const full = applyUserMessage(fresh, text, getHospitalSnapshot());
+    const full = applyUserMessage(fresh, spoken, getHospitalSnapshot());
     const assistantId = full.messages.at(-1)?.id ?? null;
     setHiddenId(assistantId);
     setTyping(true);
@@ -163,10 +205,17 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
       return;
     }
     if (timerRef.current) window.clearTimeout(timerRef.current);
-    void completeWithGemini(stored, fresh.preferredDate);
+    if (attached.length > 0) void sendPhotos(spoken, attached, stored);
+    else void completeWithGemini(stored, fresh.preferredDate);
   }
 
   const messages = (record?.messages ?? []).filter((message) => message.id !== hiddenId);
+  const emergencyLocked = emergencyApplies(preset.key) && (emergency || historyHasEmergency(record?.messages ?? [], preset.key));
+  const hospitalPhone = getHospitalSnapshot().phone;
+  const notice =
+    preset.key === "vet" || preset.key === "clinic"
+      ? "본 상담은 AI 실장이 매장 안내 및 예약 접수를 돕고 있으며, 의학적 진단·처방은 담당 수의사·의료진이 직접 진행합니다."
+      : "본 상담은 AI 실장이 매장 안내 및 예약 접수를 돕고 있으며, 시술과 서비스 안내는 담당자가 직접 진행합니다.";
 
   return (
     <div className="flex h-dvh max-h-dvh flex-col bg-[#f3faf6] text-slate-900" style={{ paddingBottom: keyboardInset }}>
@@ -200,6 +249,21 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
       </header>
 
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-hidden bg-white sm:my-4 sm:rounded-3xl sm:border sm:border-emerald-100 sm:shadow-sm">
+        <p className="shrink-0 border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs leading-5 text-amber-950">{notice}</p>
+        {emergencyLocked ? (
+          <div className="shrink-0 border-b border-rose-200 bg-rose-50 px-4 py-3" role="alert">
+            <p className="text-sm font-semibold text-rose-900">응급 안내가 유지됩니다. 집에서 지켜보지 말고 지금 바로 방문해 주세요.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setVisitOpen(true)} className="rounded-full bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white">
+                지금 병원 방문 안내
+              </button>
+              <a href={`tel:${hospitalPhone.replace(/\D/g, "")}`} className="rounded-full border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-900">
+                원장님 직통 연결
+              </a>
+            </div>
+            {visitOpen ? <p className="mt-2 text-xs leading-5 text-rose-950">{preset.name} · {preset.area}. {preset.hoursText}. 위급하면 119에 연락해 주세요.</p> : null}
+          </div>
+        ) : null}
         <div ref={scrollerRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-5" aria-live="polite">
           <MessageBubble role="assistant" content={preset.welcome} />
           {messages.map((message) => (
@@ -247,6 +311,30 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
               : null}
           </div>
           {preset.multilingual ? <p className="mb-2 text-xs font-medium text-emerald-800">English · 中文 · 日本語 OK</p> : null}
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <label className="cursor-pointer rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">
+              사진 첨부
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                className="sr-only"
+                disabled={!mounted || typing}
+                onChange={(event) => {
+                  const next = Array.from(event.target.files ?? []).slice(0, PHOTO_MAX_COUNT);
+                  event.target.value = "";
+                  const tooBig = next.some((file) => file.size > 5 * 1024 * 1024);
+                  if (tooBig) {
+                    setError("사진은 장당 5MB 이하만 첨부할 수 있습니다.");
+                    return;
+                  }
+                  setPhotos(next);
+                  setError("");
+                }}
+              />
+            </label>
+            {photos.length > 0 ? <span className="text-xs text-slate-500">사진 {photos.length}장 선택됨</span> : null}
+          </div>
           <form
             className="flex items-end gap-2"
             onSubmit={(event) => {
@@ -277,7 +365,7 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
             />
             <button
               type="submit"
-              disabled={!mounted || typing || draft.trim().length === 0}
+              disabled={!mounted || typing || (draft.trim().length === 0 && photos.length === 0)}
               className="h-11 shrink-0 rounded-2xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-emerald-300"
             >
               보내기
@@ -307,6 +395,7 @@ export function ChatPage({ biz = "vet" }: { biz?: string }) {
               </button>
             </div>
           ) : null}
+          <p className="mt-2 text-xs leading-5 text-amber-950">{notice}</p>
           <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
             <p>본 화면은 병원 안내 데모입니다. 응급이면 바로 전화해 주세요.</p>
             {showAdminLink() ? (

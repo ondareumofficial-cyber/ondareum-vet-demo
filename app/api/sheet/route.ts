@@ -1,4 +1,5 @@
 import { readRequestSession } from "@/lib/admin-session";
+import { parseSheetManuals, sanitizeManualList } from "@/lib/manual";
 import { SHEET_ENDPOINT } from "@/lib/sheet";
 
 async function forward(method: "GET" | "POST", body?: string): Promise<Response> {
@@ -23,12 +24,12 @@ async function forward(method: "GET" | "POST", body?: string): Promise<Response>
   });
 }
 
-function isAdminMutation(text: string): boolean {
+function actionOf(text: string): string {
   try {
     const body = JSON.parse(text) as { action?: unknown };
-    return body?.action === "update";
+    return typeof body?.action === "string" ? body.action : "";
   } catch {
-    return false;
+    return "";
   }
 }
 
@@ -43,11 +44,34 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const text = await request.text();
-  if (!text || text.length > 8_000) {
+  const action = actionOf(text);
+  const limit = action === "save_manuals" ? 200_000 : 8_000;
+  if (!text || text.length > limit) {
     return Response.json({ status: "error" }, { status: 400 });
   }
-  if (isAdminMutation(text) && !readRequestSession(request)) {
+  if (action === "update" && !readRequestSession(request)) {
     return Response.json({ status: "error", error: "로그인이 필요합니다." }, { status: 401 });
+  }
+  if (action === "save_manuals") {
+    const session = readRequestSession(request);
+    if (!session) return Response.json({ status: "error", error: "로그인이 필요합니다." }, { status: 401 });
+    if (session.role !== "director") return Response.json({ status: "error", error: "대표님·원장님 전용입니다." }, { status: 403 });
+    let parsed: { manuals?: unknown };
+    try {
+      parsed = JSON.parse(text) as { manuals?: unknown };
+    } catch {
+      return Response.json({ status: "error" }, { status: 400 });
+    }
+    const manuals = parseSheetManuals({ manuals: parsed.manuals }) ?? [];
+    const cleaned = manuals.flatMap((item) => {
+      const entry = sanitizeManualList([item])[0];
+      return entry ? [{ ...entry, biz: item.biz }] : [];
+    });
+    try {
+      return await forward("POST", JSON.stringify({ action: "save_manuals", manuals: cleaned }));
+    } catch {
+      return Response.json({ status: "error" }, { status: 502 });
+    }
   }
   try {
     return await forward("POST", text);

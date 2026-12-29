@@ -16,16 +16,19 @@ import {
   writeStoredManuals,
   type ManualCategory,
   type ManualEntry,
+  type SheetManual,
 } from "@/lib/manual";
 
 const EMPTY_FORM = { id: "", category: "기타" as ManualCategory, title: "", body: "" };
 
-export function ManualAssistant({ role, biz }: { role: AdminRole; biz: BizKey }) {
+export function ManualAssistant({ role, biz, sheetManuals }: { role: AdminRole; biz: BizKey; sheetManuals: SheetManual[] | null }) {
   const director = role === "director";
   const preset = resolveBizPreset(biz);
   const stored = useSyncExternalStore(subscribeManuals, () => readStoredManuals(biz), () => serverManualSnapshot(biz));
-  const entries = stored.entries;
-  const customized = stored.customized;
+  const sheetForBiz = (sheetManuals ?? []).filter((item) => item.biz === biz).map(({ id, category, title, body }) => ({ id, category, title, body }));
+  const [localOverride, setLocalOverride] = useState<ManualEntry[] | null>(null);
+  const entries = localOverride ?? (sheetForBiz.length > 0 ? sheetForBiz : stored.entries);
+  const customized = localOverride !== null || sheetForBiz.length > 0 || stored.customized;
   const [seenBiz, setSeenBiz] = useState(biz);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editing, setEditing] = useState(false);
@@ -38,6 +41,7 @@ export function ManualAssistant({ role, biz }: { role: AdminRole; biz: BizKey })
 
   if (seenBiz !== biz) {
     setSeenBiz(biz);
+    setLocalOverride(null);
     setForm(EMPTY_FORM);
     setEditing(false);
     setAnswer("");
@@ -46,7 +50,23 @@ export function ManualAssistant({ role, biz }: { role: AdminRole; biz: BizKey })
   }
 
   function persist(next: ManualEntry[]) {
+    setLocalOverride(next);
     writeStoredManuals(biz, next);
+    if (!director) return;
+    const others = (sheetManuals ?? []).filter((item) => item.biz !== biz);
+    const manuals = [...others, ...next.map((item) => ({ ...item, biz }))];
+    void fetch("/api/sheet", {
+      method: "POST",
+      headers: { "content-type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "save_manuals", manuals }),
+    }).then(async (response) => {
+      const payload = (await response.json().catch(() => null)) as { status?: string } | null;
+      if (!response.ok || payload?.status !== "saved") {
+        setError("시트에 매뉴얼을 저장하지 못했습니다. 이 브라우저에는 남아 있습니다. Apps Script를 다시 배포했는지 확인해 주세요.");
+      }
+    }).catch(() => {
+      setError("시트에 매뉴얼을 저장하지 못했습니다. 이 브라우저에는 남아 있습니다.");
+    });
   }
 
   async function saveEntry() {
@@ -180,7 +200,7 @@ export function ManualAssistant({ role, biz }: { role: AdminRole; biz: BizKey })
           <div>
             <h2 className="text-lg font-semibold text-[#0F172A]">직원 매뉴얼</h2>
             <p className="mt-1 text-sm leading-6 text-slate-500">
-              {preset.name} 기준입니다. {customized ? "이 브라우저에서 수정한 매뉴얼을 보고 있습니다." : "기본 매뉴얼을 보고 있습니다."}
+              {preset.name} 기준입니다. {sheetForBiz.length > 0 && localOverride === null ? "시트에 저장된 매뉴얼을 보고 있습니다." : customized ? "이 브라우저에서 수정한 매뉴얼을 보고 있습니다." : "기본 매뉴얼을 보고 있습니다."}
             </p>
           </div>
           {director ? (
@@ -209,7 +229,7 @@ export function ManualAssistant({ role, biz }: { role: AdminRole; biz: BizKey })
             <p className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">대표님·원장님 전용 수정</p>
           )}
         </div>
-        <p className="mt-3 text-sm leading-6 text-slate-500">수정 내용은 이 브라우저에만 저장됩니다. 다른 기기의 직원 화면에는 기본 매뉴얼만 보입니다. JSON으로 내보내 공유할 수 있습니다.</p>
+        <p className="mt-3 text-sm leading-6 text-slate-500">시트에 manuals가 있으면 그 내용을 먼저 보여 줍니다. 시트 저장이 안 되면 이 브라우저에만 남습니다. JSON 내보내기와 가져오기도 그대로 쓸 수 있습니다.</p>
         <ul className="mt-4 space-y-3">
           {entries.length === 0 ? <li className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-500">등록된 매뉴얼이 없습니다.</li> : null}
           {entries.map((item) => (

@@ -208,7 +208,13 @@ export function buildVetReservationPayload(item: Consultation, biz?: string, lan
   const hopeDate = (item.preferredDate === EMPTY_FIELD ? "상담 후 확정" : item.preferredDate).slice(0, 40);
   const bizKey = resolveBizPreset(biz).key;
   const langTag = lang ? sheetLangTag(lang) : null;
-  const summary = `[${VET_TYPE}][${item.id}][biz:${bizKey}]${langTag ? `[lang:${langTag}]` : ""} 전화 ${phone} / ${pet} / ${request}`.slice(0, 500);
+  const photoNote =
+    item.photoCount && item.photoSummary
+      ? ` [사진첨부 확인] ${item.photoSummary.replace(/\s+/g, " ").slice(0, 180)}`
+      : item.photoCount
+        ? " [사진첨부 확인]"
+        : "";
+  const summary = `[${VET_TYPE}][${item.id}][biz:${bizKey}]${langTag ? `[lang:${langTag}]` : ""}${photoNote} 전화 ${phone} / ${pet} / ${request}`.slice(0, 500);
   return {
     type: VET_TYPE,
     id: item.id.slice(0, 80),

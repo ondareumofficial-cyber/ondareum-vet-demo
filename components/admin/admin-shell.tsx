@@ -10,6 +10,8 @@ import { ReminderBoard } from "@/components/admin/reminder-board";
 import { ReviewAssistant } from "@/components/admin/review-assistant";
 import { HospitalForm } from "@/components/admin/hospital-form";
 import { ManualAssistant } from "@/components/admin/manual-assistant";
+import { GoldenBoard } from "@/components/admin/golden-board";
+import { parseSheetManuals, type SheetManual } from "@/lib/manual";
 import { resolveBizPreset, type BizKey } from "@/lib/biz-presets";
 import { PasswordGate } from "@/components/admin/password-gate";
 import { useClientReady } from "@/components/use-store";
@@ -27,6 +29,7 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
   const [loginHint, setLoginHint] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [rows, setRows] = useState<AdminRecord[] | null>(null);
+  const [sheetManuals, setSheetManuals] = useState<SheetManual[] | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -62,6 +65,7 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
           return record;
         });
       setRows(next);
+      setSheetManuals(parseSheetManuals(payload));
       setError("");
     } catch {
       setError("시트 데이터를 불러오지 못했습니다.");
@@ -249,6 +253,7 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
 
       <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 lg:px-6 lg:py-6">
         <BriefingCard items={list} />
+        <GoldenBoard items={list} biz={presetKey} />
         <QuickEntryBar
           onSaved={(message) => {
             setToast({ tone: "ok", text: message });
@@ -321,7 +326,7 @@ export function AdminShell({ biz = "vet" }: { biz?: string }) {
         ) : showingReminders ? (
           <ReminderBoard items={list} />
         ) : showingManual ? (
-          <ManualAssistant role={role} biz={presetKey} />
+          <ManualAssistant role={role} biz={presetKey} sheetManuals={sheetManuals} />
         ) : (
           <>
             <p className="text-sm text-slate-500">목록은 30초마다 다시 불러옵니다. 엑셀은 지금 보이는 목록만 받습니다.</p>

@@ -1,4 +1,5 @@
 import { resolveBizPreset } from "@/lib/biz-presets";
+import { enforceEmergencyReply, historyHasEmergency, lockedEmergencyReply } from "@/lib/emergency";
 import { detectReplyLang, localizedFacts } from "@/lib/reply-lang";
 import { ensureClosing, planChat, type ChatTurn } from "@/lib/chat-engine";
 import { buildSmartChatReply } from "@/lib/smart-fallback";
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
     return Response.json({ reply: "문의 내용을 다시 입력해 주세요.", acceptedSlot: null }, { status: 400 });
   }
   const preset = resolveBizPreset(body.biz);
-  const messages = Array.isArray(body.messages) ? body.messages.slice(-8) : [];
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-40) : [];
   const parsed = messages.filter(
     (message) => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string",
   );
@@ -52,16 +53,36 @@ export async function POST(request: Request) {
   } catch {
     booked = [];
   }
-  const plan = planChat({ messages: safeMessages, now: new Date(), bookedHopeDates: booked, biz: preset.key });
+  const plan = planChat({ messages: safeMessages.slice(-8), now: new Date(), bookedHopeDates: booked, biz: preset.key });
+  if (plan.blocked) {
+    return Response.json({ reply: plan.directReply, acceptedSlot: null, blocked: true, emergency: historyHasEmergency(safeMessages, preset.key) });
+  }
+  const locked = lockedEmergencyReply(safeMessages, preset.key, latestRaw.content);
+  if (locked) {
+    try {
+      const generated = await generateGeminiReply(
+        `${preset.name} 응급 안내입니다. 진단을 하지 마세요. 지금 바로 내원하거나 119에 연락하라고만 안내하세요. 집에서 지켜보거나 내일 오라는 말은 하지 마세요.`,
+        latestRaw.content.slice(0, LIMITS.message),
+      );
+      return Response.json({
+        reply: enforceEmergencyReply(generated, preset.key, latestRaw.content),
+        acceptedSlot: null,
+        blocked: false,
+        emergency: true,
+      });
+    } catch {
+      return Response.json({ reply: locked, acceptedSlot: null, blocked: false, emergency: true });
+    }
+  }
   if (plan.directReply) {
-    return Response.json({ reply: plan.directReply, acceptedSlot: plan.acceptedSlot ?? null, blocked: plan.blocked ?? false });
+    return Response.json({ reply: plan.directReply, acceptedSlot: plan.acceptedSlot ?? null, blocked: plan.blocked ?? false, emergency: false });
   }
   try {
     const generated = await generateGeminiReply(plan.system ?? "", plan.user ?? "");
     const lang = preset.multilingual ? detectReplyLang(latestRaw.content) : "ko";
     const closing = lang !== "ko" && (preset.key === "beauty" || preset.key === "clinic") ? localizedFacts(preset.key, lang).slotClosing : preset.closing;
-    return Response.json({ reply: ensureClosing(generated, Boolean(plan.scheduling), closing), acceptedSlot: null, blocked: false });
+    return Response.json({ reply: ensureClosing(generated, Boolean(plan.scheduling), closing), acceptedSlot: null, blocked: false, emergency: false });
   } catch {
-    return Response.json({ reply: buildSmartChatReply(latestRaw.content, new Date(), booked, preset.key), acceptedSlot: null, blocked: false });
+    return Response.json({ reply: buildSmartChatReply(latestRaw.content, new Date(), booked, preset.key), acceptedSlot: null, blocked: false, emergency: false });
   }
 }

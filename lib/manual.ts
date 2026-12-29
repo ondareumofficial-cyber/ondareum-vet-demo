@@ -160,6 +160,23 @@ export function sanitizeManualList(value: unknown): ManualEntry[] {
   return entries;
 }
 
+export interface SheetManual extends ManualEntry {
+  biz: string;
+}
+
+export function parseSheetManuals(payload: unknown): SheetManual[] | null {
+  if (!payload || typeof payload !== "object" || !Array.isArray((payload as { manuals?: unknown }).manuals)) return null;
+  const manuals: SheetManual[] = [];
+  for (const item of (payload as { manuals: unknown[] }).manuals.slice(0, 200)) {
+    if (!item || typeof item !== "object") continue;
+    const biz = typeof (item as { biz?: unknown }).biz === "string" ? (item as { biz: string }).biz.trim().toLowerCase() : "";
+    const clean = sanitizeManualEntry(item);
+    if (!clean || !biz) continue;
+    manuals.push({ ...clean, biz });
+  }
+  return manuals;
+}
+
 export function mintManualId(now = Date.now()): string {
   return `manual-${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }

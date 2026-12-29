@@ -26,6 +26,8 @@ export interface Consultation {
   source: ConsultationSource;
   awaiting: AwaitingField;
   memo: string;
+  photoCount?: number;
+  photoSummary?: string;
 }
 
 export interface HospitalSettings {

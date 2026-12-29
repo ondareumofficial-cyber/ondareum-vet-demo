@@ -79,6 +79,8 @@ export function sanitizeConsultation(value: unknown): Consultation | null {
     source: isSource(value.source) ? value.source : "chat",
     awaiting: isAwaiting(value.awaiting) ? value.awaiting : null,
     memo: asOptionalText(value.memo, LIMITS.memo),
+    photoCount: typeof value.photoCount === "number" && value.photoCount > 0 ? Math.min(3, Math.floor(value.photoCount)) : undefined,
+    photoSummary: asOptionalText(value.photoSummary, 400) || undefined,
   };
 }
 
